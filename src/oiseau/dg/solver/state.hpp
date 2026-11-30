@@ -7,9 +7,13 @@
 #pragma once
 
 #include <cstddef>
+#include <ranges>
+#include <utility>
 #include <vector>
 #include <xtensor/containers/xarray.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
+#include <xtensor/views/xslice.hpp>
+#include <xtensor/views/xview.hpp>
 
 namespace oiseau::dg::solver {
 
@@ -19,7 +23,32 @@ namespace oiseau::dg::solver {
 /// component order matches `EquationSystem::fields()`. Arrays use contiguous
 /// row-major storage so the solver can evaluate cell-local operators directly.
 struct State {
+  /// A cell's indices in Space and its read-only [nodes, fields] array view.
+  struct CellView {
+    using Values = decltype(xt::view(std::declval<const xt::xarray<double>&>(), std::size_t{0},
+                                     xt::all(), xt::all()));
+
+    std::size_t group_index;
+    std::size_t group_cell_index;
+    Values values;
+  };
+
   std::vector<xt::xarray<double>> groups;
+
+  /// Visits each group's cells in row order. The state and its arrays must outlive the views.
+  auto cells() const& {
+    return std::views::iota(std::size_t{0}, groups.size()) |
+           std::views::transform([this](std::size_t group_index) {
+             const auto& group = groups[group_index];
+             return std::views::iota(std::size_t{0}, group.shape()[0]) |
+                    std::views::transform([&group, group_index](std::size_t row) {
+                      return CellView{group_index, row, xt::view(group, row, xt::all(), xt::all())};
+                    });
+           }) |
+           std::views::join;
+  }
+
+  auto cells() const&& = delete;
 };
 
 /// Updates target = target_scale * target + source_scale * source.
