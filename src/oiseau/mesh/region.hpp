@@ -29,9 +29,9 @@ class Region {
   const std::string& name() const;
   /**
    * @brief Adds cells to the region, keeping each index once.
-   * @param cells Mesh cell indices to add, in any order.
+   * @param cell_indices Mesh cell indices to add, in any order.
    */
-  void add_cells(std::vector<std::size_t> cells);
+  void add_cells(std::vector<std::size_t> cell_indices);
   /** @brief Returns the unique cell indices in ascending order. */
   const std::vector<std::size_t>& cells() const;
 

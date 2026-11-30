@@ -39,9 +39,9 @@ void Mesh::add_region(std::string name, std::vector<std::size_t> cells) {
     }
   }
 
-  const auto [region, inserted] =
+  const auto [region_it, inserted] =
       _regions.try_emplace(name, _regions.size() + 1, name, std::move(cells));
-  if (!inserted) region->second.add_cells(std::move(cells));
+  if (!inserted) region_it->second.add_cells(std::move(cells));
 }
 
 const Region& Mesh::region(const std::string& name) const { return _regions.at(name); }

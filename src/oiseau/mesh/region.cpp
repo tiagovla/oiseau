@@ -21,14 +21,15 @@ Region::Region(std::size_t tag, std::string name, std::vector<std::size_t> cells
 std::size_t Region::tag() const { return _tag; }
 const std::string& Region::name() const { return _name; }
 
-void Region::add_cells(std::vector<std::size_t> cells) {
+void Region::add_cells(std::vector<std::size_t> cell_indices) {
   if (_cells.empty()) {
-    _cells = std::move(cells);
+    _cells = std::move(cell_indices);
   } else {
-    _cells.append_range(cells);
+    _cells.append_range(cell_indices);
   }
   std::ranges::sort(_cells);
-  _cells.erase(std::ranges::unique(_cells).begin(), _cells.end());
+  const auto [unique_end, end] = std::ranges::unique(_cells);
+  _cells.erase(unique_end, end);
 }
 
 const std::vector<std::size_t>& Region::cells() const { return _cells; }

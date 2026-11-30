@@ -28,8 +28,8 @@ struct State {
     using Values = decltype(xt::view(std::declval<const xt::xarray<double>&>(), std::size_t{0},
                                      xt::all(), xt::all()));
 
-    std::size_t group_index;
-    std::size_t group_cell_index;
+    std::size_t group_index{};
+    std::size_t group_cell_index{};
     Values values;
   };
 
