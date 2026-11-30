@@ -10,6 +10,7 @@
 #include <iostream>
 #include <numbers>
 #include <oiseau.hpp>
+#include <ranges>
 
 #include "oiseau/utils/logging.hpp"
 
@@ -41,18 +42,14 @@ int main(int argc, char** argv) {
   // The exact electric field changes sign after half a period.
   const auto field = equations.field_index(ez);
   double max_error = 0.0;
-  for (std::size_t group = 0; group < state.groups.size(); ++group) {
-    const auto& values = state.groups[group];
-    const auto& start = initial.groups[group];
-    for (std::size_t cell = 0; cell < values.shape()[0]; ++cell) {
-      for (std::size_t node = 0; node < values.shape()[1]; ++node) {
-        const auto error = std::abs(values(cell, node, field) + start(cell, node, field));
-        if (!std::isfinite(error)) {
-          std::cerr << "Nonfinite electric field\n";
-          return 1;
-        }
-        max_error = std::max(max_error, error);
+  for (const auto& [cell, start] : std::views::zip(state.cells(), initial.cells())) {
+    for (std::size_t node = 0; node < cell.values.shape()[0]; ++node) {
+      const auto error = std::abs(cell.values(node, field) + start.values(node, field));
+      if (!std::isfinite(error)) {
+        std::cerr << "Nonfinite electric field\n";
+        return 1;
       }
+      max_error = std::max(max_error, error);
     }
   }
   std::cout << "Maximum Ez error after half a period: " << max_error << '\n';
