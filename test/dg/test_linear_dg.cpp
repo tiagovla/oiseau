@@ -40,6 +40,26 @@ mesh::Mesh interval_mesh() {
           mesh::Geometry({0, 2}, 1)};
 }
 
+TEST(test_dg_state, visits_cell_views_in_group_order) {
+  using Array = xt::xarray<double>;
+  const dg::solver::State state{{Array(Array::shape_type{2, 2, 2}, 1.0),
+                                 Array(Array::shape_type{0, 1, 2}, 2.0),
+                                 Array(Array::shape_type{1, 3, 2}, 3.0)}};
+
+  std::vector<std::pair<std::size_t, std::size_t>> visited;
+  for (const auto& [group_index, row, values] : state.cells()) {
+    ASSERT_LT(group_index, state.groups.size());
+    const auto& group = state.groups[group_index];
+    ASSERT_LT(row, group.shape()[0]);
+    ASSERT_EQ(values.dimension(), 2);
+    ASSERT_EQ(values.shape()[0], group.shape()[1]);
+    ASSERT_EQ(values.shape()[1], group.shape()[2]);
+    EXPECT_EQ(&values(1, 1), &group(row, 1, 1));
+    visited.emplace_back(group_index, row);
+  }
+  EXPECT_EQ(visited, (std::vector<std::pair<std::size_t, std::size_t>>{{0, 0}, {0, 1}, {2, 0}}));
+}
+
 TEST(test_linear_dg, validates_spatial_directions_and_flux_policy) {
   auto mesh = interval_mesh();
   const dg::Field u{"u"};
