@@ -35,6 +35,10 @@ Complete documentation is in progress and will be released with the first stable
 
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## Acknowledgments
+
+This project builds upon research conducted at the Federal University of Minas Gerais (UFMG), Brazil, as part of doctoral research in computational electromagnetics.
+
 ## 🧪 License
 
 This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
