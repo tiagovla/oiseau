@@ -42,7 +42,9 @@ struct State {
              const auto& group = groups[group_index];
              return std::views::iota(std::size_t{0}, group.shape()[0]) |
                     std::views::transform([&group, group_index](std::size_t row) {
-                      return CellView{group_index, row, xt::view(group, row, xt::all(), xt::all())};
+                      return CellView{.group_index = group_index,
+                                      .group_cell_index = row,
+                                      .values = xt::view(group, row, xt::all(), xt::all())};
                     });
            }) |
            std::views::join;
