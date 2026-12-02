@@ -25,10 +25,15 @@ int main(int argc, char** argv) {
 
   const Field ez{"Ez"}, hy{"Hy"};
   const EquationSystem equations({ez, hy}, {dt(ez) == dx(hy), dt(hy) == dx(ez)});
-  const solver::LinearDG<1> cavity(
-      mesh, space, equations, [](const auto&) { return 1.0; },
-      // Reflect the tangential electric field at both PEC endpoints.
-      [](const auto&, const auto&, auto exterior) { exterior[0] *= -1.0; });
+  using Solver = solver::LinearDG1D;
+  const Solver cavity(
+      mesh, space, equations,
+      Solver::Policies{
+          .numerical_flux = Solver::rusanov([](const auto&) { return 1.0; }),
+          // Reflect the tangential electric field at both PEC endpoints.
+          .boundary_state = [](const auto&, const auto&, auto exterior) { exterior[0] *= -1.0; },
+          .collocate_faces = false,
+      });
 
   const auto initial =
       cavity.initial_state(ez, [](double x) { return std::sin(std::numbers::pi * x / 2.0); });

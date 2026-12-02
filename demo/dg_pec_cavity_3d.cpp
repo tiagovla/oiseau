@@ -45,15 +45,21 @@ int main(int argc, char** argv) {
       dt(hy) == dx(ez) - dz(ex),
       dt(hz) == dy(ex) - dx(ey),
   });  // clang-format on
-  const solver::LinearDG3D cavity(
-      mesh, space, equations, [](const auto&) { return 1.0; },
-      // Keep the normal electric component and reflect the tangential components.
-      [](const auto& interior, const auto& normal, auto exterior) {
-        const auto normal_e =
-            interior[0] * normal[0] + interior[1] * normal[1] + interior[2] * normal[2];
-        for (std::size_t axis = 0; axis < normal.size(); ++axis) {
-          exterior[axis] = 2.0 * normal_e * normal[axis] - interior[axis];
-        }
+  using Solver = solver::LinearDG3D;
+  const Solver cavity(
+      mesh, space, equations,
+      Solver::Policies{
+          .numerical_flux = Solver::rusanov([](const auto&) { return 1.0; }),
+          // Keep the normal electric component and reflect the tangential components.
+          .boundary_state =
+              [](const auto& interior, const auto& normal, auto exterior) {
+                const auto normal_e =
+                    interior[0] * normal[0] + interior[1] * normal[1] + interior[2] * normal[2];
+                for (std::size_t axis = 0; axis < normal.size(); ++axis) {
+                  exterior[axis] = 2.0 * normal_e * normal[axis] - interior[axis];
+                }
+              },
+          .collocate_faces = false,
       });
 
   const auto initial = cavity.initial_state(ez, [](double x, double y, double) {

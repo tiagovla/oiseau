@@ -12,18 +12,18 @@
 #include <oiseau.hpp>
 #include <ranges>
 #include <span>
-#include <vector>
 
 #include "oiseau/utils/logging.hpp"
 
-std::vector<double> upwind(std::span<const double> interior, std::span<const double> exterior,
-                           const oiseau::dg::solver::LinearDG<2>::Normal& normal,
-                           std::span<const double> f_minus, std::span<const double> f_plus) {
+void upwind(std::span<const double> interior, std::span<const double> exterior,
+            const oiseau::dg::solver::LinearDG2D::Normal& normal, std::span<const double> f_minus,
+            std::span<const double> f_plus, std::span<double> flux) {
   const auto [nx, ny] = normal;
   const double jump_ez = exterior[0] - interior[0];
   const double jump_ht = ny * (exterior[1] - interior[1]) - nx * (exterior[2] - interior[2]);
-  return {0.5 * (f_minus[0] + f_plus[0] - jump_ez), 0.5 * (f_minus[1] + f_plus[1] - ny * jump_ht),
-          0.5 * (f_minus[2] + f_plus[2] + nx * jump_ht)};
+  flux[0] = 0.5 * (f_minus[0] + f_plus[0] - jump_ez);
+  flux[1] = 0.5 * (f_minus[1] + f_plus[1] - ny * jump_ht);
+  flux[2] = 0.5 * (f_minus[2] + f_plus[2] + nx * jump_ht);
 }
 
 int main(int argc, char** argv) {
@@ -45,9 +45,13 @@ int main(int argc, char** argv) {
         dt(hx) == -dy(ez),
         dt(hy) == dx(ez),
     }); //clang-format on
-  const solver::LinearDG<2> cavity(
-      mesh, space, equations, upwind,
-      [](const auto&, const auto&, auto exterior) { exterior[0] *= -1.0; });
+  using Solver = solver::LinearDG2D;
+  const Solver cavity(
+      mesh, space, equations,
+      Solver::Policies{
+          .boundary_state = [](const auto&, const auto&, auto exterior) { exterior[0] *= -1.0; },
+          .flux_into = upwind,
+      });
 
   const auto initial = cavity.initial_state(ez, [](double x, double y) {
     return std::sin(std::numbers::pi * x / 2.0) * std::sin(std::numbers::pi * y);
