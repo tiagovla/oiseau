@@ -118,7 +118,7 @@ jobs:
         run: |
           cppcheck \
             --enable=all \
-            --std=c++20 \
+            --std=c++23 \
             --suppress=missingInclude \
             --suppress=unmatchedSuppression \
             --suppress=missingIncludeSystem \
