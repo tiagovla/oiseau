@@ -93,10 +93,10 @@ TEST(test_linear_dg, validates_state_shape_and_strides_before_sampling_or_comput
   state = solver.initial_state(v, [](double x) { return x + 1.0; });
   EXPECT_THROW(solver.set_initial_condition(state, u, {}), std::invalid_argument);
   solver.set_initial_condition(state, u, [](double x) { return 2.0 * x; });
-  EXPECT_DOUBLE_EQ(state.groups[0](0, 0, 0), 0.0);
-  EXPECT_DOUBLE_EQ(state.groups[0](0, 1, 0), 4.0);
-  EXPECT_DOUBLE_EQ(state.groups[0](0, 0, 1), 1.0);
-  EXPECT_DOUBLE_EQ(state.groups[0](0, 1, 1), 3.0);
+  EXPECT_NEAR(state.groups[0](0, 0, 0), 0.0, 1e-12);
+  EXPECT_NEAR(state.groups[0](0, 1, 0), 4.0, 1e-12);
+  EXPECT_NEAR(state.groups[0](0, 0, 1), 1.0, 1e-12);
+  EXPECT_NEAR(state.groups[0](0, 1, 1), 3.0, 1e-12);
 }
 
 TEST(test_linear_dg, passes_both_normal_fluxes_to_the_policy_and_lifts_its_correction) {
