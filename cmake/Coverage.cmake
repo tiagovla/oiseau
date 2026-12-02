@@ -124,6 +124,24 @@ message(
     "oiseau: gcovr found: ${GCOVR_EXECUTABLE} (${GCOVR_VERSION_LINE})"
 )
 
+# Use gcov from the same GCC version that generated the coverage data.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    string(
+        REGEX MATCH "^[0-9]+"
+        OISEAU_GCC_VERSION_MAJOR
+        "${CMAKE_CXX_COMPILER_VERSION}"
+    )
+    find_program(
+        OISEAU_GCOV_EXECUTABLE
+        NAMES "gcov-${OISEAU_GCC_VERSION_MAJOR}" gcov
+    )
+else()
+    find_program(OISEAU_GCOV_EXECUTABLE NAMES gcov)
+endif()
+if(NOT OISEAU_GCOV_EXECUTABLE)
+    message(FATAL_ERROR "Could not find gcov for coverage reporting")
+endif()
+
 # Coverage output directory
 set(COVERAGE_DIR ${CMAKE_BINARY_DIR}/coverage)
 
@@ -148,8 +166,10 @@ add_custom_command(
         "Running tests and generating coverage report..."
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
     COMMAND
-        "${GCOVR_EXECUTABLE}" --delete --filter ${CMAKE_SOURCE_DIR}/src/
-        --html-details -o ${COVERAGE_DIR}/index.html
+        "${GCOVR_EXECUTABLE}" --gcov-executable "${OISEAU_GCOV_EXECUTABLE}"
+        --gcov-object-directory "${CMAKE_BINARY_DIR}" --delete --filter
+        ${CMAKE_SOURCE_DIR}/src/ --html-details -o ${COVERAGE_DIR}/index.html
+        ${CMAKE_BINARY_DIR}
     COMMAND
         ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/website/coverage/custom.css
         ${COVERAGE_DIR}/index.css
