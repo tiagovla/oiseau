@@ -55,6 +55,8 @@ OISEAU_COVERAGE_AUTO_INSTALL_GCOVR ?= ON
 OISEAU_BUILD_SHARED ?= ON
 OISEAU_PRECOMPILE_HEADERS ?= ON
 OISEAU_LOG_LEVEL ?= DEBUG
+BENCHMARK_TARGETS := \
+	oiseau_benchmark_maxwell_cavity_2d
 
 # Tool options
 CTEST_FLAGS ?= --parallel --progress --stop-on-failure --output-on-failure
@@ -86,7 +88,7 @@ CMAKE_ARGS ?= \
 	-DOISEAU_LOG_LEVEL=$(OISEAU_LOG_LEVEL)
 CMAKE_EXTRA_ARGS ?=
 
-.PHONY: all configure build test precommit cppcheck scan-build website serve tidy act act-image clean
+.PHONY: all configure build test precommit cppcheck scan-build website serve tidy benchmark act act-image clean
 
 all: build test precommit cppcheck tidy
 
@@ -124,6 +126,20 @@ serve: website
 
 tidy: configure
 	@find src -name '*.cpp' -print0 | xargs -0 -r -n 1 -P "$(JOBS)" $(CLANG_TIDY) -p "$(BUILD_DIR)" $(CLANG_TIDY_FLAGS) 2>/dev/null
+
+benchmark: BUILD_TYPE=Release
+benchmark: OISEAU_BUILD_DEMO=OFF
+benchmark: OISEAU_BUILD_TEST=OFF
+benchmark: OISEAU_BUILD_DOCS=OFF
+benchmark: OISEAU_BUILD_BENCHMARK=ON
+benchmark: OISEAU_BUILD_COVERAGE=OFF
+benchmark: configure
+	@echo "Building benchmark targets..."
+	@$(CMAKE) --build "$(BUILD_DIR)" --target $(BENCHMARK_TARGETS) --parallel "$(JOBS)"
+	@set -e; for target in $(BENCHMARK_TARGETS); do \
+		echo "Running $$target..."; \
+		"$(BUILD_DIR)/bin/benchmarks/$$target"; \
+	done
 
 act-image:
 	@$(DOCKER) build $(DOCKER_QUIET) --tag "$(ACT_IMAGE)" "$(ACT_IMAGE_CONTEXT)"
