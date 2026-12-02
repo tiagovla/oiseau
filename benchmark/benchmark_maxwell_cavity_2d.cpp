@@ -8,9 +8,7 @@
 #include <benchmark/state.h>
 #include <benchmark/utils.h>
 
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <numbers>
 #include <span>
 #include <utility>
