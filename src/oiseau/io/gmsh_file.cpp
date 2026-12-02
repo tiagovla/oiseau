@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <istream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -186,7 +187,7 @@ void GMSHFile::read(std::istream& f_handler) {
   using namespace detail;
   if (f_handler.fail()) throw std::runtime_error("Could not read file stream");
   std::string line;
-  bool is_binary;
+  std::optional<bool> is_binary;
   while (getline(f_handler, line)) {
     if (line.starts_with(PREFIX)) {
       line = line.substr(1);
@@ -195,15 +196,23 @@ void GMSHFile::read(std::istream& f_handler) {
         is_binary = mesh_format_section.is_binary;
       } else if (line == "PhysicalNames") {
         physical_names_section = physical_names_handler(f_handler);
-      } else if (line == "Entities") {
-        entities_section = entities_handler(f_handler, is_binary);
-      } else if (line == "Nodes") {
-        nodes_section = nodes_handler(f_handler, is_binary);
-      } else if (line == "Elements") {
-        elements_section = elements_handler(f_handler, is_binary);
+      } else if (line == "Entities" || line == "Nodes" || line == "Elements") {
+        if (!is_binary.has_value()) {
+          throw std::runtime_error("GMSH file is missing its MeshFormat section");
+        }
+        if (line == "Entities") {
+          entities_section = entities_handler(f_handler, *is_binary);
+        } else if (line == "Nodes") {
+          nodes_section = nodes_handler(f_handler, *is_binary);
+        } else {
+          elements_section = elements_handler(f_handler, *is_binary);
+        }
       }
       skip_to_end_of_environment(f_handler);
     }
+  }
+  if (!is_binary.has_value()) {
+    throw std::runtime_error("GMSH file is missing its MeshFormat section");
   }
 }
 }  // namespace oiseau::io
