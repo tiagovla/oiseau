@@ -19,6 +19,11 @@ CTEST ?= ctest
 PRE_COMMIT ?= pre-commit
 CPPCHECK ?= cppcheck
 CLANG_TIDY ?= clang-tidy
+SCAN_BUILD ?= scan-build
+SCAN_BUILD_DIR ?= $(BUILD_DIR)/scan-build
+SCAN_BUILD_OUTPUT ?= $(BUILD_DIR)/scan-build-reports
+CLANG ?= clang
+CLANGXX ?= clang++
 PYTHON ?= python3
 OPEN_BROWSER ?= xdg-open
 DOCKER ?= docker
@@ -81,7 +86,7 @@ CMAKE_ARGS ?= \
 	-DOISEAU_LOG_LEVEL=$(OISEAU_LOG_LEVEL)
 CMAKE_EXTRA_ARGS ?=
 
-.PHONY: all configure build test precommit cppcheck website serve tidy act act-image clean
+.PHONY: all configure build test precommit cppcheck scan-build website serve tidy act act-image clean
 
 all: build test precommit cppcheck tidy
 
@@ -103,6 +108,11 @@ precommit:
 cppcheck:
 	@echo "Running cppcheck..."
 	@$(CPPCHECK) $(CPPCHECK_FLAGS) src -I src
+
+scan-build:
+	@$(SCAN_BUILD) --status-bugs --use-cc="$(CLANG)" --use-c++="$(CLANGXX)" --exclude "_deps" \
+		-o "$(SCAN_BUILD_OUTPUT)" \
+		sh -c '$(CMAKE) -S . -B "$(SCAN_BUILD_DIR)" -G "$(CMAKE_GENERATOR)" $(CMAKE_ARGS) -DOISEAU_BUILD_DEMO=OFF -DOISEAU_BUILD_TEST=OFF -DOISEAU_BUILD_DOCS=OFF -DOISEAU_BUILD_BENCHMARK=OFF -DOISEAU_PRECOMPILE_HEADERS=OFF $(CMAKE_EXTRA_ARGS) $(CMAKE_CONFIGURE_REDIRECT) && $(CMAKE) --build "$(SCAN_BUILD_DIR)" --target oiseau --parallel "$(JOBS)"'
 
 website: build
 	@echo "Generating website..."
