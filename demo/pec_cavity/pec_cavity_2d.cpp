@@ -7,8 +7,8 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
-#include <oiseau.hpp>
 
+#include "oiseau.hpp"
 #include "oiseau/utils/logging.hpp"
 #include "output.hpp"
 #include "physics.hpp"
