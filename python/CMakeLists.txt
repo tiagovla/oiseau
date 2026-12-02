@@ -33,11 +33,17 @@ nanobind_add_module(
     oiseau/wrappers/dg.cpp
 )
 if(NOT TARGET nanobind-static-abi3)
-    message(FATAL_ERROR "The stable ABI build requires standard CPython 3.13 or later")
+    message(
+        FATAL_ERROR
+        "The stable ABI build requires standard CPython 3.13 or later"
+    )
 endif()
 if(NOT WIN32)
     # Use the stable ABI suffix that Python 3.13 and 3.14 can load.
-    set_target_properties(cpp PROPERTIES SUFFIX ".abi3${CMAKE_SHARED_MODULE_SUFFIX}")
+    set_target_properties(
+        cpp
+        PROPERTIES SUFFIX ".abi3${CMAKE_SHARED_MODULE_SUFFIX}"
+    )
 endif()
 target_link_libraries(cpp PRIVATE oiseau xtensor_stack)
 target_include_directories(cpp PRIVATE ../src)
@@ -48,10 +54,13 @@ if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
     if(TARGET openblas_static)
         get_target_property(OPENBLAS_SOURCE_DIR openblas_static SOURCE_DIR)
         configure_file(
-            "${OPENBLAS_SOURCE_DIR}/LICENSE" "${WHEEL_LICENSE_DIR}/OpenBLAS.txt" COPYONLY
+            "${OPENBLAS_SOURCE_DIR}/LICENSE"
+            "${WHEEL_LICENSE_DIR}/OpenBLAS.txt"
+            COPYONLY
         )
         configure_file(
-            "${OPENBLAS_SOURCE_DIR}/lapack-netlib/LICENSE" "${WHEEL_LICENSE_DIR}/LAPACK.txt"
+            "${OPENBLAS_SOURCE_DIR}/lapack-netlib/LICENSE"
+            "${WHEEL_LICENSE_DIR}/LAPACK.txt"
             COPYONLY
         )
     endif()

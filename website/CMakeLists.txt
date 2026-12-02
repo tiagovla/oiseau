@@ -27,7 +27,8 @@ endif()
 add_custom_command(
     TARGET website
     POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SOURCE_WEBSITE_DIR} ${WEBSITE_DIR}
+    COMMAND
+        ${CMAKE_COMMAND} -E copy_directory ${SOURCE_WEBSITE_DIR} ${WEBSITE_DIR}
     COMMENT "Copying website source files"
 )
 #
@@ -35,7 +36,9 @@ if(TARGET coverage)
     add_custom_command(
         TARGET website
         POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${COVERAGE_OUTPUT_DIR} ${WEBSITE_DIR}/coverage
+        COMMAND
+            ${CMAKE_COMMAND} -E copy_directory ${COVERAGE_OUTPUT_DIR}
+            ${WEBSITE_DIR}/coverage
         COMMENT "Copying coverage files"
     )
 endif()
@@ -43,7 +46,9 @@ endif()
 add_custom_command(
     TARGET website
     POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${DOCS_OUTPUT_DIR} ${WEBSITE_DIR}/docs
+    COMMAND
+        ${CMAKE_COMMAND} -E copy_directory ${DOCS_OUTPUT_DIR}
+        ${WEBSITE_DIR}/docs
     COMMENT "Copying documentation files"
 )
 
@@ -51,7 +56,11 @@ add_custom_command(
     TARGET website
     POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E echo "To serve the website,"
-    COMMAND ${CMAKE_COMMAND} -E echo "run python -m http.server 8080 --directory ${WEBSITE_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E echo "and open http://localhost:8080 in your browser"
+    COMMAND
+        ${CMAKE_COMMAND} -E echo
+        "run python -m http.server 8080 --directory ${WEBSITE_DIR}"
+    COMMAND
+        ${CMAKE_COMMAND} -E echo
+        "and open http://localhost:8080 in your browser"
     COMMENT "Serving the website"
 )

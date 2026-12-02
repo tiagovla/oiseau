@@ -4,10 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-set(OISEAU_LOG_LEVEL
-    "INFO"
-    CACHE STRING "Default runtime logging level"
-)
+set(OISEAU_LOG_LEVEL "INFO" CACHE STRING "Default runtime logging level")
 set(OISEAU_LOG_LEVELS
     TRACE
     DEBUG
@@ -22,13 +19,10 @@ string(TOUPPER "${OISEAU_LOG_LEVEL}" OISEAU_LOG_LEVEL)
 if(NOT OISEAU_LOG_LEVEL IN_LIST OISEAU_LOG_LEVELS)
     message(
         FATAL_ERROR
-            "Invalid OISEAU_LOG_LEVEL '${OISEAU_LOG_LEVEL}'. Choose one of ${OISEAU_LOG_LEVELS}."
+        "Invalid OISEAU_LOG_LEVEL '${OISEAU_LOG_LEVEL}'. Choose one of ${OISEAU_LOG_LEVELS}."
     )
 endif()
-set(OISEAU_LOG_LEVEL
-    "${OISEAU_LOG_LEVEL}"
-    PARENT_SCOPE
-)
+set(OISEAU_LOG_LEVEL "${OISEAU_LOG_LEVEL}" PARENT_SCOPE)
 
 set(SPDLOG_FMT_EXTERNAL OFF)
 set(SPDLOG_USE_STD_FORMAT ON)

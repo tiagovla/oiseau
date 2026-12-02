@@ -6,7 +6,10 @@
 
 if(OISEAU_BUILD_PYTHON_EXTENSION)
     find_package(
-        Python 3.13 REQUIRED COMPONENTS Interpreter Development.Module Development.SABIModule
+        Python
+        3.13
+        REQUIRED
+        COMPONENTS Interpreter Development.Module Development.SABIModule
     )
 else()
     find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development)
@@ -18,7 +21,10 @@ else()
         ERROR_QUIET
     )
     if(NOT PLOTTING_IMPORT_RESULT EQUAL 0)
-        message(FATAL_ERROR "Matplotlib and PyQt6 are required by ${Python_EXECUTABLE}")
+        message(
+            FATAL_ERROR
+            "Matplotlib and PyQt6 are required by ${Python_EXECUTABLE}"
+        )
     endif()
 endif()
 
@@ -43,16 +49,15 @@ if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
                 PROPERTY INSTALL_RPATH "@loader_path"
             )
         elseif(UNIX)
-            set_property(
-                TARGET oiseau
-                APPEND
-                PROPERTY INSTALL_RPATH "$ORIGIN"
-            )
+            set_property(TARGET oiseau APPEND PROPERTY INSTALL_RPATH "$ORIGIN")
         endif()
     endif()
     nanobind_build_library(${OISEAU_NANOBIND_TARGET})
     target_link_libraries(${OISEAU_NANOBIND_TARGET} PRIVATE Python::Python)
-    target_link_libraries(oiseau_deps INTERFACE ${OISEAU_NANOBIND_TARGET} Python::Python)
+    target_link_libraries(
+        oiseau_deps
+        INTERFACE ${OISEAU_NANOBIND_TARGET} Python::Python
+    )
     install(
         TARGETS ${OISEAU_NANOBIND_TARGET}
         ARCHIVE DESTINATION lib

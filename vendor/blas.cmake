@@ -22,11 +22,11 @@ function(oiseau_find_system_blas)
         check_function_exists(dgeev_ OISEAU_OPENBLAS_HAS_LAPACK)
         check_function_exists(cblas_dgemm OISEAU_OPENBLAS_HAS_CBLAS)
         if(OISEAU_OPENBLAS_HAS_LAPACK AND OISEAU_OPENBLAS_HAS_CBLAS)
-            target_link_libraries(xtensor_stack INTERFACE "${OISEAU_SHARED_OPENBLAS}")
-            set(OISEAU_BLAS_PROVIDER
-                "shared OpenBLAS"
-                PARENT_SCOPE
+            target_link_libraries(
+                xtensor_stack
+                INTERFACE "${OISEAU_SHARED_OPENBLAS}"
             )
+            set(OISEAU_BLAS_PROVIDER "shared OpenBLAS" PARENT_SCOPE)
             return()
         endif()
     endif()
@@ -56,10 +56,7 @@ function(oiseau_find_system_blas)
     endif()
 
     target_link_libraries(xtensor_stack INTERFACE ${CMAKE_REQUIRED_LIBRARIES})
-    set(OISEAU_BLAS_PROVIDER
-        "system BLAS/LAPACK"
-        PARENT_SCOPE
-    )
+    set(OISEAU_BLAS_PROVIDER "system BLAS/LAPACK" PARENT_SCOPE)
 endfunction()
 
 if(NOT OISEAU_USE_BUNDLED_OPENBLAS)
@@ -70,7 +67,10 @@ if(NOT OISEAU_BLAS_PROVIDER)
     target_link_libraries(xtensor_stack INTERFACE openblas_static)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Keep BLAS symbols private when loading Oiseau alongside NumPy.
-        target_link_options(xtensor_stack INTERFACE "LINKER:--exclude-libs,libopenblas.a")
+        target_link_options(
+            xtensor_stack
+            INTERFACE "LINKER:--exclude-libs,libopenblas.a"
+        )
     endif()
     set(OISEAU_BLAS_PROVIDER "bundled static OpenBLAS")
 endif()

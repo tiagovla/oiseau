@@ -6,11 +6,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(
-    oiseau
-    VERSION 0.1.0
-    LANGUAGES C CXX
-)
+project(oiseau VERSION 0.1.0 LANGUAGES C CXX)
 
 # ------------------------------------------------------------------------------
 # Build Configuration
@@ -28,7 +24,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE
         "Debug"
-        CACHE STRING "Choose the type of build: Debug, Release, RelWithDebInfo, MinSizeRel." FORCE
+        CACHE STRING
+        "Choose the type of build: Debug, Release, RelWithDebInfo, MinSizeRel."
+        FORCE
     )
 endif()
 
@@ -41,12 +39,22 @@ option(OISEAU_BUILD_TEST "Build unit tests" ON)
 option(OISEAU_BUILD_DOCS "Build documentation" OFF)
 option(OISEAU_BUILD_BENCHMARK "Build benchmarks" OFF)
 option(OISEAU_BUILD_COVERAGE "Build with coverage" OFF)
-option(OISEAU_COVERAGE_AUTO_INSTALL_GCOVR
-       "Install the required gcovr version into the build directory when needed" ON
+option(
+    OISEAU_COVERAGE_AUTO_INSTALL_GCOVR
+    "Install the required gcovr version into the build directory when needed"
+    ON
 )
 option(OISEAU_BUILD_SHARED "Build shared library" OFF)
-option(OISEAU_USE_BUNDLED_OPENBLAS "Use bundled static OpenBLAS instead of system BLAS" OFF)
-option(OISEAU_PRECOMPILE_HEADERS "Precompile common STL and xtensor headers" OFF)
+option(
+    OISEAU_USE_BUNDLED_OPENBLAS
+    "Use bundled static OpenBLAS instead of system BLAS"
+    OFF
+)
+option(
+    OISEAU_PRECOMPILE_HEADERS
+    "Precompile common STL and xtensor headers"
+    OFF
+)
 
 # ------------------------------------------------------------------------------
 # Dependencies
@@ -72,43 +80,44 @@ if(OISEAU_PRECOMPILE_HEADERS)
     target_precompile_headers(
         oiseau
         PRIVATE
-        <algorithm>
-        <array>
-        <cmath>
-        <cstddef>
-        <cstdint>
-        <limits>
-        <memory>
-        <span>
-        <stdexcept>
-        <string>
-        <string_view>
-        <utility>
-        <vector>
-        <xtensor-blas/xlinalg.hpp>
-        <xtensor/containers/xarray.hpp>
-        <xtensor/containers/xtensor.hpp>
-        <xtensor/core/xtensor_forward.hpp>
-        <xtensor/generators/xbuilder.hpp>
-        <xtensor/misc/xmanipulation.hpp>
-        <xtensor/views/xslice.hpp>
-        <xtensor/views/xview.hpp>
+            <algorithm>
+            <array>
+            <cmath>
+            <cstddef>
+            <cstdint>
+            <limits>
+            <memory>
+            <span>
+            <stdexcept>
+            <string>
+            <string_view>
+            <utility>
+            <vector>
+            <xtensor-blas/xlinalg.hpp>
+            <xtensor/containers/xarray.hpp>
+            <xtensor/containers/xtensor.hpp>
+            <xtensor/core/xtensor_forward.hpp>
+            <xtensor/generators/xbuilder.hpp>
+            <xtensor/misc/xmanipulation.hpp>
+            <xtensor/views/xslice.hpp>
+            <xtensor/views/xview.hpp>
     )
 endif()
 
 set_property(
     SOURCE src/oiseau/utils/logging.cpp
     APPEND
-    PROPERTY COMPILE_DEFINITIONS OISEAU_DEFAULT_LOG_LEVEL=SPDLOG_LEVEL_${OISEAU_LOG_LEVEL}
+    PROPERTY
+        COMPILE_DEFINITIONS
+            OISEAU_DEFAULT_LOG_LEVEL=SPDLOG_LEVEL_${OISEAU_LOG_LEVEL}
 )
-target_link_libraries(
-    oiseau
-    PRIVATE oiseau_deps
-    PUBLIC spdlog::spdlog
-)
+target_link_libraries(oiseau PRIVATE oiseau_deps PUBLIC spdlog::spdlog)
 target_include_directories(
-    oiseau PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-                  $<BUILD_INTERFACE:${OISEAU_PUBLIC_INCLUDE_DIR}> $<INSTALL_INTERFACE:include>
+    oiseau
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${OISEAU_PUBLIC_INCLUDE_DIR}>
+        $<INSTALL_INTERFACE:include>
 )
 if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     include(vendor/nanobind.cmake)
@@ -122,8 +131,7 @@ install(
     TARGETS oiseau
     LIBRARY DESTINATION lib
     RUNTIME DESTINATION bin
-    INCLUDES
-    DESTINATION include
+    INCLUDES DESTINATION include
 )
 if(TARGET openblas_static AND NOT OISEAU_BUILD_SHARED)
     install(TARGETS openblas_static ARCHIVE DESTINATION lib)
@@ -201,9 +209,11 @@ else()
     set(OISEAU_LIBRARY_KIND "static")
 endif()
 
-string(CONCAT OISEAU_CONFIG_SUMMARY "  version   ${PROJECT_VERSION}\n"
-              "  build     ${CMAKE_BUILD_TYPE} / ${OISEAU_LIBRARY_KIND}\n"
-              "  enabled   ${OISEAU_FEATURES_TEXT}"
+string(
+    CONCAT OISEAU_CONFIG_SUMMARY
+    "  version   ${PROJECT_VERSION}\n"
+    "  build     ${CMAKE_BUILD_TYPE} / ${OISEAU_LIBRARY_KIND}\n"
+    "  enabled   ${OISEAU_FEATURES_TEXT}"
 )
 if(OISEAU_BUILD_COVERAGE)
     string(APPEND OISEAU_CONFIG_SUMMARY "\n  coverage  ${GCOVR_VERSION_LINE}")
