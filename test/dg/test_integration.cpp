@@ -96,9 +96,9 @@ TEST(DGFaceQuadratureTest, corner_weights_map_a_point_on_an_oriented_edge) {
   EXPECT_EQ(dg::detail::corner_weights(face_vertices.size(), quadrature.nodes, 0),
             (std::array{0.25, 0.75, 0.0, 0.0}));
   const auto points =
-      dg::detail::face_points(cell_vertices, face_vertices, 2, {0, 1, 2, 3}, quadrature);
+      dg::detail::face_points(cell_vertices, face_vertices, 2, {0, 1, 2, 3}, quadrature.nodes);
   const auto reversed =
-      dg::detail::face_points(cell_vertices, face_vertices, 2, {1, 0, 2, 3}, quadrature);
+      dg::detail::face_points(cell_vertices, face_vertices, 2, {1, 0, 2, 3}, quadrature.nodes);
   EXPECT_EQ(points, (dg::Integration::Matrix{{-0.5, 0.5}}));
   EXPECT_EQ(reversed, (dg::Integration::Matrix{{0.5, -0.5}}));
 }
@@ -217,6 +217,8 @@ TEST_P(DGIntegrationTest, unequal_orders_trace_the_same_polynomial_at_shared_fac
     for (const auto& face : cell.faces) {
       if (face.is_boundary()) continue;
       ++interior_sides;
+      EXPECT_FALSE(face.minus_nodal);
+      EXPECT_FALSE(face.plus_nodal);
       const auto& neighbor = integration.cell(face.neighbor_cell);
       const auto& minus_nodes = groups[cell.group_index].nodes;
       const auto& plus_nodes = groups[neighbor.group_index].nodes;
@@ -245,6 +247,60 @@ TEST_P(DGIntegrationTest, unequal_orders_trace_the_same_polynomial_at_shared_fac
     }
   }
   EXPECT_EQ(interior_sides, 4);
+}
+
+TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_state) {
+  auto mesh = mixed_mesh(GetParam());
+  const dg::Space space(mesh, 3);
+  const dg::Integration integration(mesh, space);
+  for (const auto& cell : integration.cells()) {
+    for (const auto& face : cell.faces) {
+      const bool matches = face.is_boundary() ||
+                           integration.cell(face.neighbor_cell).group_index == cell.group_index;
+      ASSERT_EQ(bool(face.minus_nodal), matches);
+      EXPECT_EQ(bool(face.plus_nodal), matches && !face.is_boundary());
+      if (matches) EXPECT_EQ(face.minus_nodal->nodes.size(), 4);
+    }
+  }
+
+  using dg::solver::FaceIntegration;
+  using dg::solver::LinearDG2D;
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u) + 2.0 * dg::dy(u)});
+  const auto flux = [](auto, auto, const auto&, auto minus, auto plus) {
+    return std::vector{0.5 * (minus[0] + plus[0])};
+  };
+  std::vector<double> boundary_traces;
+  const auto boundary = [&](auto left, const auto&, auto right) {
+    boundary_traces.push_back(left[0]);
+    right[0] = -left[0];
+  };
+  const LinearDG2D quadrature(mesh, space, equations, flux, boundary);
+  const LinearDG2D nodal(mesh, space, equations, flux, boundary, FaceIntegration::Nodal);
+  auto state = nodal.initial_state(u, [](double x, double y) { return x * x + y; });
+  const auto& cell = integration.cell(1);
+  state.groups[cell.group_index](cell.group_cell_index, 0, 0) += 3.0;
+
+  const auto expected = quadrature.rhs(state);
+  const auto quadrature_traces = boundary_traces;
+  boundary_traces.clear();
+  const auto actual = nodal.rhs(state);
+  std::vector<double> nodal_traces;
+  for (const auto& cell : integration.cells()) {
+    for (const auto& face : cell.faces) {
+      if (!face.is_boundary()) continue;
+      for (const auto node : face.minus_nodal->nodes) {
+        nodal_traces.push_back(state.groups[cell.group_index](cell.group_cell_index, node, 0));
+      }
+    }
+  }
+  EXPECT_NE(quadrature_traces, nodal_traces);
+  EXPECT_EQ(boundary_traces, nodal_traces);
+  for (std::size_t group = 0; group < actual.groups.size(); ++group) {
+    for (std::size_t i = 0; i < actual.groups[group].size(); ++i) {
+      EXPECT_NEAR(actual.groups[group].data()[i], expected.groups[group].data()[i], 1e-10);
+    }
+  }
 }
 
 TEST_P(DGIntegrationTest, linear_solver_preserves_constants_and_differentiates_quadratics) {
@@ -410,6 +466,29 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_shares_both_orien
   ASSERT_EQ(cell.weak_derivative_z.size(), weak_z.size());
   for (const auto [i, expected] : std::views::enumerate(weak_z)) {
     EXPECT_NEAR(cell.weak_derivative_z[i], expected, 1e-12);
+  }
+}
+
+TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_aligns_high_order_face_nodes) {
+  const auto tetrahedron = mesh::get_cell_type(mesh::CellKind::Tetrahedron);
+  mesh::Mesh mesh{mesh::Topology({{0, 1, 2, 3}, {2, 0, 1, 4}}, {tetrahedron, tetrahedron}),
+                  mesh::Geometry({0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1}, 3)};
+  const dg::Space space(mesh, 5);
+  const dg::Integration integration(mesh, space);
+  const auto& nodes = space.element_groups().front().nodes;
+  const auto& first = integration.cell(0).faces[3];
+  const auto& second = integration.cell(1).faces[3];
+  ASSERT_TRUE(first.minus_nodal);
+  ASSERT_TRUE(first.plus_nodal);
+  EXPECT_EQ(first.minus_nodal, second.plus_nodal);
+  EXPECT_EQ(first.plus_nodal, second.minus_nodal);
+  ASSERT_EQ(first.minus_nodal->nodes.size(), 21);
+  ASSERT_EQ(first.plus_nodal->nodes.size(), 21);
+  for (std::size_t q = 0; q < 21; ++q) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      EXPECT_NEAR(nodes(0, first.minus_nodal->nodes[q], axis),
+                  nodes(1, first.plus_nodal->nodes[q], axis), 1e-12);
+    }
   }
 }
 

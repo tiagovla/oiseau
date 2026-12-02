@@ -23,6 +23,6 @@ std::array<double, 4> corner_weights(std::size_t corners, const Integration::Mat
 Integration::Matrix face_points(std::span<const std::array<double, 3>> cell_vertices,
                                 std::span<const int> face_vertices, std::size_t dimension,
                                 const FacePermutation& permutation,
-                                const Integration::QuadratureRule& quadrature);
+                                const Integration::Matrix& face_nodes);
 
 }  // namespace oiseau::dg::detail

@@ -22,6 +22,14 @@
 
 namespace oiseau::dg::solver {
 
+/// Face flux sampling used by LinearDG.
+enum class FaceIntegration {
+  Quadrature,
+  /// Interpolate the flux from aligned face nodes. Use quadrature where the nodes do not match.
+  /// Choose Quadrature to integrate nonlinear face fluxes at quadrature points.
+  Nodal,
+};
+
 /// Explicit strong-form DG solver for constant-coefficient linear first-order systems.
 ///
 /// Equation declarations determine the volume fluxes. The numerical flux and
@@ -51,16 +59,20 @@ class LinearDG {
 
   /// Uses the built-in Rusanov flux with this wave-speed bound.
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
-           WaveSpeed wave_speed, BoundaryState boundary_state = {});
+           WaveSpeed wave_speed, BoundaryState boundary_state = {},
+           FaceIntegration face_integration = FaceIntegration::Quadrature);
   /// Uses the supplied numerical flux policy.
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
-           NumericalFlux numerical_flux, BoundaryState boundary_state = {});
+           NumericalFlux numerical_flux, BoundaryState boundary_state = {},
+           FaceIntegration face_integration = FaceIntegration::Quadrature);
   /// Existing-space variant using the built-in Rusanov flux.
   LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, WaveSpeed wave_speed,
-           BoundaryState boundary_state = {});
+           BoundaryState boundary_state = {},
+           FaceIntegration face_integration = FaceIntegration::Quadrature);
   /// Existing-space variant using the supplied numerical flux policy.
   LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-           NumericalFlux numerical_flux, BoundaryState boundary_state = {});
+           NumericalFlux numerical_flux, BoundaryState boundary_state = {},
+           FaceIntegration face_integration = FaceIntegration::Quadrature);
   ~LinearDG();
 
   LinearDG(const LinearDG&) = delete;

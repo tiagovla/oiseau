@@ -8,11 +8,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <span>
 #include <stdexcept>
 #include <tuple>
@@ -160,11 +162,11 @@ std::array<double, 4> corner_weights(std::size_t corners, const Matrix& nodes, s
 
 Matrix face_points(std::span<const Point> cell_vertices, std::span<const int> face_vertices,
                    std::size_t dimension, const FacePermutation& permutation,
-                   const Integration::QuadratureRule& quadrature) {
+                   const Matrix& face_nodes) {
   if (face_vertices.size() == 1) return Matrix{cell_vertices[face_vertices.front()][0]};
-  Matrix points = xt::zeros<double>({quadrature.weights.size(), dimension});
-  for (std::size_t q = 0; q < quadrature.weights.size(); ++q) {
-    const auto weights = corner_weights(face_vertices.size(), quadrature.nodes, q);
+  Matrix points = xt::zeros<double>({face_nodes.shape()[0], dimension});
+  for (std::size_t q = 0; q < face_nodes.shape()[0]; ++q) {
+    const auto weights = corner_weights(face_vertices.size(), face_nodes, q);
     for (std::size_t corner = 0; corner < face_vertices.size(); ++corner) {
       const auto& vertex = cell_vertices[face_vertices[permutation[corner]]];
       for (std::size_t d = 0; d < dimension; ++d) {
@@ -287,10 +289,77 @@ FacePermutation inverse_face_permutation(const FacePermutation& permutation, std
   return inverse;
 }
 
+constexpr double node_tolerance = 1e-10;
+
+double dot(const Point& a, const Point& b) {
+  return std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
+}
+
+Point difference(const Point& a, const Point& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+
+Matrix canonical_face_nodes(const ReferenceOperators& reference, std::size_t dimension) {
+  const auto& face = reference.faces.front();
+  if (dimension == 1) return Matrix::from_shape({1, 0});
+
+  // Project the volume nodes of one reference face onto its canonical coordinates.
+  // Using volume nodes also covers tetrahedral faces whose nodal layout differs from RefTriangle.
+  const auto& origin = reference.vertices[face.front()];
+  const auto first = difference(reference.vertices[face[1]], origin);
+  const auto second =
+      dimension == 3 ? difference(reference.vertices[face.back()], origin) : Point{};
+  const double aa = dot(first, first), ab = dot(first, second);
+  const double bb = dimension == 3 ? dot(second, second) : 1.0;
+  const double determinant = aa * bb - ab * ab;
+  const auto& volume_nodes = reference.element->r();
+  std::vector<double> coordinates;
+  for (std::size_t node = 0; node < volume_nodes.shape()[0]; ++node) {
+    Point offset{};
+    for (std::size_t d = 0; d < dimension; ++d) offset[d] = volume_nodes(node, d) - origin[d];
+    const double ap = dot(first, offset), bp = dot(second, offset);
+    const double u = (bb * ap - ab * bp) / determinant;
+    const double v = (aa * bp - ab * ap) / determinant;
+    Point residual{};
+    for (std::size_t d = 0; d < dimension; ++d) {
+      residual[d] = offset[d] - u * first[d] - v * second[d];
+    }
+    if (dot(residual, residual) > node_tolerance * node_tolerance) continue;
+    coordinates.push_back(2.0 * u - 1.0);
+    if (dimension == 3) coordinates.push_back(2.0 * v - 1.0);
+  }
+  const auto count = coordinates.size() / (dimension - 1);
+  if (count != reference.element->number_of_face_nodes()) return {};
+  Matrix nodes =
+      dimension == 2 ? Matrix::from_shape({count}) : Matrix::from_shape({count, std::size_t{2}});
+  std::ranges::copy(coordinates, nodes.begin());
+  return nodes;
+}
+
+std::vector<std::size_t> matching_volume_nodes(const Matrix& points, const Matrix& volume_nodes,
+                                               std::size_t dimension) {
+  std::vector<std::size_t> nodes;
+  nodes.reserve(points.shape()[0]);
+  for (std::size_t q = 0; q < points.shape()[0]; ++q) {
+    std::size_t node = 0;
+    for (; node < volume_nodes.shape()[0]; ++node) {
+      const auto* target = points.data() + q * dimension;
+      const auto* candidate = volume_nodes.data() + node * dimension;
+      if (std::equal(target, target + dimension, candidate,
+                     [](double a, double b) { return std::abs(a - b) <= node_tolerance; })) {
+        break;
+      }
+    }
+    if (node == volume_nodes.shape()[0] || std::ranges::find(nodes, node) != nodes.end()) return {};
+    nodes.push_back(node);
+  }
+  return nodes;
+}
+
 class FaceRuleBuilder {
   using QuadratureRule = Integration::QuadratureRule;
   using ReferenceFaceRule = Integration::ReferenceFaceRule;
+  using NodalFaceRule = Integration::NodalFaceRule;
   using FaceKey = std::tuple<std::size_t, std::size_t, unsigned, FacePermutation>;
+  using NodalKey = std::tuple<std::size_t, std::size_t, FacePermutation>;
 
  public:
   FaceRuleBuilder(std::span<const Space::ElementGroup> groups,
@@ -339,6 +408,20 @@ class FaceRuleBuilder {
         face_rule.plus = face_reference(neighbor_group, connection.neighbor_face, quadrature_order,
                                         plus_permutation);
       }
+      // Space groups are keyed by cell type and polynomial order.
+      if (group_index == neighbor_group) {
+        const auto minus = nodal_face_reference(group_index, face_index, minus_permutation);
+        if (connection.is_boundary()) {
+          face_rule.minus_nodal = minus;
+        } else if (minus) {
+          const auto plus =
+              nodal_face_reference(group_index, connection.neighbor_face, plus_permutation);
+          if (plus) {
+            face_rule.minus_nodal = minus;
+            face_rule.plus_nodal = plus;
+          }
+        }
+      }
     }
   }
 
@@ -361,7 +444,7 @@ class FaceRuleBuilder {
           std::make_shared<const QuadratureRule>(make_face_quadrature(face_kind, face_order));
     }
     const auto points =
-        face_points(reference.vertices, vertices, m_dimension, permutation, *quadrature);
+        face_points(reference.vertices, vertices, m_dimension, permutation, quadrature->nodes);
     Matrix trace = interpolation_on_points(reference, points);
     Matrix lift = xt::linalg::dot(trace, xt::transpose(reference.volume->inverse_mass));
     for (std::size_t q = 0; q < quadrature->weights.size(); ++q) {
@@ -375,12 +458,45 @@ class FaceRuleBuilder {
     return rule;
   }
 
+  std::shared_ptr<const NodalFaceRule> nodal_face_reference(std::size_t group_index,
+                                                            std::size_t face_index,
+                                                            const FacePermutation& permutation) {
+    const NodalKey key{group_index, face_index, permutation};
+    auto [entry, inserted] = m_nodal_faces.try_emplace(key);
+    if (!inserted) return entry->second;
+
+    const auto& reference = m_references[group_index];
+    auto [canonical, new_group] = m_canonical_nodes.try_emplace(group_index);
+    if (new_group) canonical->second = canonical_face_nodes(reference, m_dimension);
+    if (canonical->second.dimension() == 0) return {};
+    const auto points = face_points(reference.vertices, reference.faces[face_index], m_dimension,
+                                    permutation, canonical->second);
+    auto nodes = matching_volume_nodes(points, reference.element->r(), m_dimension);
+    if (nodes.empty()) return {};
+
+    const auto quadrature =
+        face_reference(group_index, face_index, m_groups[group_index].order, identity_permutation);
+    Matrix trace = Matrix::from_shape({quadrature->trace.shape()[0], nodes.size()});
+    for (std::size_t q = 0; q < trace.shape()[0]; ++q) {
+      for (std::size_t node = 0; node < nodes.size(); ++node) {
+        trace(q, node) = quadrature->trace(q, nodes[node]);
+      }
+    }
+    // Integrate the interpolated nodal flux with the full face mass matrix.
+    Matrix lift = xt::linalg::dot(xt::transpose(trace), quadrature->lift);
+    entry->second =
+        std::make_shared<const NodalFaceRule>(NodalFaceRule{std::move(nodes), std::move(lift)});
+    return entry->second;
+  }
+
   std::span<const Space::ElementGroup> m_groups;
   std::span<const ReferenceOperators> m_references;
   std::size_t m_dimension;
   std::map<std::pair<mesh::CellKind, unsigned>, std::shared_ptr<const QuadratureRule>>
       m_quadratures;
   std::map<FaceKey, std::shared_ptr<const ReferenceFaceRule>> m_face_rules;
+  std::map<std::size_t, Matrix> m_canonical_nodes;
+  std::map<NodalKey, std::shared_ptr<const NodalFaceRule>> m_nodal_faces;
 };
 
 }  // namespace

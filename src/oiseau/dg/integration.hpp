@@ -84,6 +84,14 @@ class Integration {
     Matrix lift;
   };
 
+  /** @brief Collocated face operators in the order of the face samples. */
+  struct NodalFaceRule {
+    /** @brief Volume node indices at the face samples. */
+    std::vector<std::size_t> nodes;
+    /** @brief Reference lift of the interpolated face flux, stored as [sample, test node]. */
+    Matrix lift;
+  };
+
   /** @brief Integration data for one physical cell face. */
   struct FaceRule {
     /** @brief Outward unit normal, padded to three coordinates. */
@@ -98,6 +106,10 @@ class Integration {
      * in the same order. The plus trace uses the neighbor's nodes.
      */
     std::shared_ptr<const ReferenceFaceRule> plus;
+    /** @brief Direct gathers and lift for matching cell types and orders, when nodes align. */
+    std::shared_ptr<const NodalFaceRule> minus_nodal;
+    /** @brief Neighbor gather at the minus nodal points, or nullptr on a boundary. */
+    std::shared_ptr<const NodalFaceRule> plus_nodal;
     /** @brief Ratio of physical face measure to canonical face measure. */
     double weight_scale = 0.0;
     /** @brief The face weight scale divided by @f$|\det J|@f$ to scale the reference lift. */

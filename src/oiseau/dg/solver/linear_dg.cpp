@@ -66,11 +66,13 @@ struct LinearDG<Dimension>::Impl {
   EquationSystem equations;
   NumericalFlux numerical_flux;
   BoundaryState boundary_state;
+  FaceIntegration face_integration;
   std::array<std::vector<std::vector<double>>, Dimension> flux_matrices;
   std::vector<CellFluxOperators> normal_flux_operators;
 
   Impl(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem input_equations,
-       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state)
+       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state,
+       FaceIntegration input_face_integration)
       : owned_space(std::make_shared<Space>(check_mesh_dimension(mesh), orders)),
         space(owned_space.get()),
         connectivity(mesh),
@@ -78,20 +80,23 @@ struct LinearDG<Dimension>::Impl {
         integration(mesh, *space, connectivity, geometry),
         equations(std::move(input_equations)),
         numerical_flux(std::move(input_numerical_flux)),
-        boundary_state(std::move(input_boundary_state)) {
+        boundary_state(std::move(input_boundary_state)),
+        face_integration(input_face_integration) {
     initialize_flux_matrices();
     initialize_normal_flux_operators();
   }
 
   Impl(mesh::Mesh& mesh, const Space& input_space, EquationSystem input_equations,
-       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state)
+       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state,
+       FaceIntegration input_face_integration)
       : space(&input_space),
         connectivity(check_mesh_dimension(mesh)),
         geometry(mesh),
         integration(mesh, input_space, connectivity, geometry),
         equations(std::move(input_equations)),
         numerical_flux(std::move(input_numerical_flux)),
-        boundary_state(std::move(input_boundary_state)) {
+        boundary_state(std::move(input_boundary_state)),
+        face_integration(input_face_integration) {
     initialize_flux_matrices();
     initialize_normal_flux_operators();
   }
@@ -312,9 +317,16 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  static void interpolate_trace(std::vector<double>& trace, const double* basis,
-                                NodalValues values) {
+  static void set_trace(std::vector<double>& trace, const Integration::ReferenceFaceRule& rule,
+                        const Integration::NodalFaceRule* nodal, std::size_t q,
+                        NodalValues values) {
     const auto fields = trace.size();
+    if (nodal) {
+      std::copy_n(values.data + nodal->nodes[q] * fields, fields, trace.begin());
+      return;
+    }
+    const auto* basis = rule.trace.data() + q * values.node_count;
+    std::ranges::fill(trace, 0.0);
     for (std::size_t node = 0; node < values.node_count; ++node) {
       for (std::size_t field = 0; field < fields; ++field) {
         trace[field] += basis[node] * values.data[node * fields + field];
@@ -352,21 +364,22 @@ struct LinearDG<Dimension>::Impl {
                            FaceScratch& scratch) const {
     const auto fields = scratch.left.size();
     const auto node_count = cell.node_count;
-    const auto face_points = face.point_count();
+    const auto* minus_nodal =
+        face_integration == FaceIntegration::Nodal ? face.minus_nodal.get() : nullptr;
+    const auto* plus_nodal = minus_nodal ? face.plus_nodal.get() : nullptr;
+    const auto& face_lift = minus_nodal ? minus_nodal->lift : face.minus->lift;
+    const auto face_points = minus_nodal ? minus_nodal->nodes.size() : face.point_count();
     for (std::size_t q = 0; q < face_points; ++q) {
-      std::ranges::fill(scratch.left, 0.0);
-      interpolate_trace(scratch.left, face.minus->trace.data() + q * node_count, cell);
+      set_trace(scratch.left, *face.minus, minus_nodal, q, cell);
       if (face.is_boundary()) {
         std::ranges::copy(scratch.left, scratch.right.begin());
         if (boundary_state) boundary_state(scratch.left, operators.normal, scratch.right);
       } else {
-        std::ranges::fill(scratch.right, 0.0);
-        interpolate_trace(scratch.right, face.plus->trace.data() + q * neighbor.node_count,
-                          neighbor);
+        set_trace(scratch.right, *face.plus, plus_nodal, q, neighbor);
       }
 
       const auto correction = face_flux_correction(operators, scratch);
-      const auto* lift = face.minus->lift.data() + q * node_count;
+      const auto* lift = face_lift.data() + q * node_count;
       for (std::size_t test = 0; test < node_count; ++test) {
         for (std::size_t equation = 0; equation < fields; ++equation) {
           derivative[test * fields + equation] -=
@@ -407,28 +420,30 @@ struct LinearDG<Dimension>::Impl {
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               EquationSystem equations, WaveSpeed wave_speed,
-                              BoundaryState boundary_state)
+                              BoundaryState boundary_state, FaceIntegration face_integration)
     : LinearDG(mesh, orders, std::move(equations), rusanov(std::move(wave_speed)),
-               std::move(boundary_state)) {}
+               std::move(boundary_state), face_integration) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               EquationSystem equations, NumericalFlux numerical_flux,
-                              BoundaryState boundary_state)
+                              BoundaryState boundary_state, FaceIntegration face_integration)
     : m_impl(std::make_unique<Impl>(mesh, orders, std::move(equations), std::move(numerical_flux),
-                                    std::move(boundary_state))) {}
+                                    std::move(boundary_state), face_integration)) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-                              WaveSpeed wave_speed, BoundaryState boundary_state)
+                              WaveSpeed wave_speed, BoundaryState boundary_state,
+                              FaceIntegration face_integration)
     : LinearDG(mesh, space, std::move(equations), rusanov(std::move(wave_speed)),
-               std::move(boundary_state)) {}
+               std::move(boundary_state), face_integration) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-                              NumericalFlux numerical_flux, BoundaryState boundary_state)
+                              NumericalFlux numerical_flux, BoundaryState boundary_state,
+                              FaceIntegration face_integration)
     : m_impl(std::make_unique<Impl>(mesh, space, std::move(equations), std::move(numerical_flux),
-                                    std::move(boundary_state))) {}
+                                    std::move(boundary_state), face_integration)) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::~LinearDG() = default;
