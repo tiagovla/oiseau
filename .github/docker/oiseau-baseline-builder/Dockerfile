@@ -36,6 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     software-properties-common \
     unzip \
     zip \
+    && ln -sf /usr/bin/g++-16 /usr/local/bin/g++ \
     && python3 -m venv --system-site-packages /opt/gcovr \
     && /opt/gcovr/bin/pip install --no-cache-dir gcovr==7.2 \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
