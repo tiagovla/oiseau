@@ -57,6 +57,25 @@ class LinearDG {
       std::span<const double>, std::span<const double>, const Normal&, std::span<const double>,
       std::span<const double>)>;
 
+  /// Takes the same inputs as NumericalFlux and writes all fields into the supplied output.
+  using InPlaceFlux =
+      std::function<void(std::span<const double>, std::span<const double>, const Normal&,
+                         std::span<const double>, std::span<const double>, std::span<double>)>;
+
+  struct Policies {
+    NumericalFlux numerical_flux{};
+    BoundaryState boundary_state{};
+    InPlaceFlux flux_into{};
+    /// Sample face fluxes directly at aligned nodes on matching cell types and orders.
+    /// Set false to integrate every face by quadrature, for example for a nonlinear flux.
+    bool collocate_faces = true;
+  };
+
+  /// Supply exactly one of numerical_flux or flux_into.
+  LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
+           Policies policies);
+  LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, Policies policies);
+
   /// Uses the built-in Rusanov flux with this wave-speed bound.
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            WaveSpeed wave_speed, BoundaryState boundary_state = {},

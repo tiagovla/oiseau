@@ -48,12 +48,13 @@ struct LinearDG<Dimension>::Impl {
 
   struct FaceScratch {
     explicit FaceScratch(std::size_t fields)
-        : left(fields), right(fields), left_flux(fields), right_flux(fields) {}
+        : left(fields), right(fields), left_flux(fields), right_flux(fields), correction(fields) {}
 
     std::vector<double> left;
     std::vector<double> right;
     std::vector<double> left_flux;
     std::vector<double> right_flux;
+    std::vector<double> correction;
   };
 
   using ReferenceFlux = std::array<std::vector<double>, Dimension>;
@@ -65,38 +66,25 @@ struct LinearDG<Dimension>::Impl {
   Integration integration;
   EquationSystem equations;
   NumericalFlux numerical_flux;
+  InPlaceFlux flux_into;
   BoundaryState boundary_state;
   FaceIntegration face_integration;
   std::array<std::vector<std::vector<double>>, Dimension> flux_matrices;
   std::vector<CellFluxOperators> normal_flux_operators;
 
-  Impl(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem input_equations,
-       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state,
-       FaceIntegration input_face_integration)
-      : owned_space(std::make_shared<Space>(check_mesh_dimension(mesh), orders)),
-        space(owned_space.get()),
-        connectivity(mesh),
+  Impl(mesh::Mesh& mesh, std::shared_ptr<Space> owned, const Space* input_space,
+       EquationSystem input_equations, Policies policies)
+      : owned_space(std::move(owned)),
+        space(owned_space ? owned_space.get() : input_space),
+        connectivity(check_mesh_dimension(mesh)),
         geometry(mesh),
         integration(mesh, *space, connectivity, geometry),
         equations(std::move(input_equations)),
-        numerical_flux(std::move(input_numerical_flux)),
-        boundary_state(std::move(input_boundary_state)),
-        face_integration(input_face_integration) {
-    initialize_flux_matrices();
-    initialize_normal_flux_operators();
-  }
-
-  Impl(mesh::Mesh& mesh, const Space& input_space, EquationSystem input_equations,
-       NumericalFlux input_numerical_flux, BoundaryState input_boundary_state,
-       FaceIntegration input_face_integration)
-      : space(&input_space),
-        connectivity(check_mesh_dimension(mesh)),
-        geometry(mesh),
-        integration(mesh, input_space, connectivity, geometry),
-        equations(std::move(input_equations)),
-        numerical_flux(std::move(input_numerical_flux)),
-        boundary_state(std::move(input_boundary_state)),
-        face_integration(input_face_integration) {
+        numerical_flux(std::move(policies.numerical_flux)),
+        flux_into(std::move(policies.flux_into)),
+        boundary_state(std::move(policies.boundary_state)),
+        face_integration(policies.collocate_faces ? FaceIntegration::Nodal
+                                                  : FaceIntegration::Quadrature) {
     initialize_flux_matrices();
     initialize_normal_flux_operators();
   }
@@ -109,8 +97,8 @@ struct LinearDG<Dimension>::Impl {
   }
 
   void validate_flux_policy() const {
-    if (!numerical_flux) {
-      throw std::invalid_argument("LinearDG requires a numerical flux policy");
+    if (static_cast<bool>(numerical_flux) == static_cast<bool>(flux_into)) {
+      throw std::invalid_argument("LinearDG requires exactly one numerical flux policy");
     }
 
     if constexpr (Dimension < 3) {
@@ -334,8 +322,7 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  std::vector<double> face_flux_correction(const FaceFluxOperators& operators,
-                                           FaceScratch& scratch) const {
+  void set_face_flux_correction(const FaceFluxOperators& operators, FaceScratch& scratch) const {
     const auto fields = scratch.left.size();
     for (std::size_t equation = 0; equation < fields; ++equation) {
       const auto* normal_matrix = operators.normal_flux_matrix.data() + equation * fields;
@@ -348,15 +335,19 @@ struct LinearDG<Dimension>::Impl {
       scratch.left_flux[equation] = interior_flux;
       scratch.right_flux[equation] = exterior_flux;
     }
-    auto correction = numerical_flux(scratch.left, scratch.right, operators.normal,
-                                     scratch.left_flux, scratch.right_flux);
-    if (correction.size() != fields) {
+    if (flux_into) {
+      flux_into(scratch.left, scratch.right, operators.normal, scratch.left_flux,
+                scratch.right_flux, scratch.correction);
+    } else {
+      scratch.correction = numerical_flux(scratch.left, scratch.right, operators.normal,
+                                          scratch.left_flux, scratch.right_flux);
+    }
+    if (scratch.correction.size() != fields) {
       throw std::invalid_argument("Numerical flux must return one value per equation field");
     }
     for (std::size_t equation = 0; equation < fields; ++equation) {
-      correction[equation] -= scratch.left_flux[equation];
+      scratch.correction[equation] -= scratch.left_flux[equation];
     }
-    return correction;
   }
 
   void add_face_derivative(const Integration::FaceRule& face, const FaceFluxOperators& operators,
@@ -378,12 +369,12 @@ struct LinearDG<Dimension>::Impl {
         set_trace(scratch.right, *face.plus, plus_nodal, q, neighbor);
       }
 
-      const auto correction = face_flux_correction(operators, scratch);
+      set_face_flux_correction(operators, scratch);
       const auto* lift = face_lift.data() + q * node_count;
       for (std::size_t test = 0; test < node_count; ++test) {
         for (std::size_t equation = 0; equation < fields; ++equation) {
           derivative[test * fields + equation] -=
-              face.lift_scale * lift[test] * correction[equation];
+              face.lift_scale * lift[test] * scratch.correction[equation];
         }
       }
     }
@@ -428,8 +419,10 @@ template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               EquationSystem equations, NumericalFlux numerical_flux,
                               BoundaryState boundary_state, FaceIntegration face_integration)
-    : m_impl(std::make_unique<Impl>(mesh, orders, std::move(equations), std::move(numerical_flux),
-                                    std::move(boundary_state), face_integration)) {}
+    : LinearDG(mesh, orders, std::move(equations),
+               Policies{.numerical_flux = std::move(numerical_flux),
+                        .boundary_state = std::move(boundary_state),
+                        .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
@@ -442,8 +435,23 @@ template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
                               NumericalFlux numerical_flux, BoundaryState boundary_state,
                               FaceIntegration face_integration)
-    : m_impl(std::make_unique<Impl>(mesh, space, std::move(equations), std::move(numerical_flux),
-                                    std::move(boundary_state), face_integration)) {}
+    : LinearDG(mesh, space, std::move(equations),
+               Policies{.numerical_flux = std::move(numerical_flux),
+                        .boundary_state = std::move(boundary_state),
+                        .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
+                              EquationSystem equations, Policies policies)
+    : m_impl(std::make_unique<Impl>(
+          mesh, std::make_shared<Space>(Impl::check_mesh_dimension(mesh), orders), nullptr,
+          std::move(equations), std::move(policies))) {}
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
+                              Policies policies)
+    : m_impl(std::make_unique<Impl>(mesh, nullptr, &space, std::move(equations),
+                                    std::move(policies))) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::~LinearDG() = default;
