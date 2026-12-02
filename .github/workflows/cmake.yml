@@ -104,6 +104,7 @@ jobs:
             xargs -0 -r -n 1 -P $(nproc) \
             clang-tidy \
               -p build \
+              --query-driver=/usr/bin/g++-16,/usr/bin/gcc-16 \
               --header-filter='^src/oiseau' 2> /dev/null
   cppcheck:
     name: Cppcheck Analysis
