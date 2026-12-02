@@ -37,6 +37,9 @@ add_library(xtensor_stack INTERFACE)
 target_link_libraries(xtensor_stack INTERFACE xtl xtensor xtensor-blas)
 include(blas.cmake)
 
+# xtensor-blas 0.23 reads the BLAS implementation before its configuration header.
+target_compile_definitions(xtensor_stack INTERFACE HAVE_CBLAS=1)
+
 get_target_property(XTL_INCLUDES xtl INTERFACE_INCLUDE_DIRECTORIES)
 get_target_property(XTENSOR_INCLUDES xtensor INTERFACE_INCLUDE_DIRECTORIES)
 get_target_property(XTENSOR_BLAS_INCLUDES xtensor-blas INTERFACE_INCLUDE_DIRECTORIES)
