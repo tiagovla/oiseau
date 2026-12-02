@@ -263,7 +263,6 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
     }
   }
 
-  using dg::solver::FaceIntegration;
   using dg::solver::LinearDG2D;
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u) + 2.0 * dg::dy(u)});
@@ -276,7 +275,8 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
     right[0] = -left[0];
   };
   const LinearDG2D quadrature(mesh, space, equations, flux, boundary);
-  const LinearDG2D nodal(mesh, space, equations, flux, boundary, FaceIntegration::Nodal);
+  const LinearDG2D nodal(mesh, space, equations,
+                         LinearDG2D::Policies{.numerical_flux = flux, .boundary_state = boundary});
   auto state = nodal.initial_state(u, [](double x, double y) { return x * x + y; });
   const auto& cell = integration.cell(1);
   state.groups[cell.group_index](cell.group_cell_index, 0, 0) += 3.0;

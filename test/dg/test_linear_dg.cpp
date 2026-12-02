@@ -236,5 +236,36 @@ TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
   }
 }
 
+TEST(test_linear_dg, in_place_flux_matches_returned_flux_and_reuses_output) {
+  auto mesh = interval_mesh();
+  using DG = dg::solver::LinearDG1D;
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  DG::Policies policies{.numerical_flux = [](auto, auto, const auto&, auto left_flux, auto) {
+    return std::vector<double>{left_flux[0] + 0.5};
+  }};
+  const DG returning(mesh, {1}, equations, policies);
+  const auto state = returning.initial_state(u, [](double x) { return x; });
+  const auto expected = returning.rhs(state);
+
+  const double* buffer = nullptr;
+  std::size_t face_calls = 0;
+  policies.flux_into = [&](auto, auto, const auto&, auto left_flux, auto, auto output) {
+    if (!buffer) buffer = output.data();
+    EXPECT_EQ(output.data(), buffer);
+    ASSERT_EQ(output.size(), 1u);
+    output[0] = left_flux[0] + 0.5;
+    ++face_calls;
+  };
+  EXPECT_THROW(DG(mesh, {1}, equations, policies), std::invalid_argument);
+  policies.numerical_flux = {};
+  const DG in_place(mesh, {1}, equations, policies);
+  const auto actual = in_place.rhs(state);
+  EXPECT_EQ(face_calls, 2u);
+  for (std::size_t node = 0; node < 2; ++node) {
+    EXPECT_DOUBLE_EQ(actual.groups[0](0, node, 0), expected.groups[0](0, node, 0));
+  }
+}
+
 }  // namespace
 }  // namespace oiseau
