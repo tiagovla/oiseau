@@ -10,7 +10,6 @@ FetchContent_Declare(
     GIT_TAG ${XTL_VERSION}
     GIT_SHALLOW 1
     GIT_PROGRESS 1
-    FIND_PACKAGE_ARGS 0.8.0
 )
 
 FetchContent_Declare(
@@ -19,7 +18,6 @@ FetchContent_Declare(
     GIT_TAG ${XTENSOR_VERSION}
     GIT_SHALLOW 1
     GIT_PROGRESS 1
-    FIND_PACKAGE_ARGS 0.27.0
 )
 
 # The installed xtensor-blas package can resolve its own BLAS and LAPACK libraries.
