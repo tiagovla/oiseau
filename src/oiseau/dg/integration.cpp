@@ -484,8 +484,8 @@ class FaceRuleBuilder {
     }
     // Integrate the interpolated nodal flux with the full face mass matrix.
     Matrix lift = xt::linalg::dot(xt::transpose(trace), quadrature->lift);
-    entry->second =
-        std::make_shared<const NodalFaceRule>(NodalFaceRule{std::move(nodes), std::move(lift)});
+    entry->second = std::make_shared<const NodalFaceRule>(
+        NodalFaceRule{.nodes = std::move(nodes), .lift = std::move(lift)});
     return entry->second;
   }
 
