@@ -55,8 +55,6 @@ OISEAU_COVERAGE_AUTO_INSTALL_GCOVR ?= ON
 OISEAU_BUILD_SHARED ?= ON
 OISEAU_PRECOMPILE_HEADERS ?= ON
 OISEAU_LOG_LEVEL ?= DEBUG
-BENCHMARK_TARGETS := \
-	oiseau_benchmark_maxwell_cavity_2d
 
 # Tool options
 CTEST_FLAGS ?= --parallel --progress --stop-on-failure --output-on-failure
@@ -134,12 +132,8 @@ benchmark: OISEAU_BUILD_DOCS=OFF
 benchmark: OISEAU_BUILD_BENCHMARK=ON
 benchmark: OISEAU_BUILD_COVERAGE=OFF
 benchmark: configure
-	@echo "Building benchmark targets..."
-	@$(CMAKE) --build "$(BUILD_DIR)" --target $(BENCHMARK_TARGETS) --parallel "$(JOBS)"
-	@set -e; for target in $(BENCHMARK_TARGETS); do \
-		echo "Running $$target..."; \
-		"$(BUILD_DIR)/bin/benchmarks/$$target"; \
-	done
+	@echo "Building benchmarks..."
+	@$(CMAKE) --build "$(BUILD_DIR)" --parallel "$(JOBS)"
 
 act-image:
 	@$(DOCKER) build $(DOCKER_QUIET) --tag "$(ACT_IMAGE)" "$(ACT_IMAGE_CONTEXT)"
