@@ -492,16 +492,17 @@ class FaceRuleBuilder {
     auto nodes = matching_volume_nodes(points, reference.element->r(), m_dimension);
     if (nodes.empty()) return {};
 
-    const auto quadrature =
+    const auto reference_face_rule =
         face_reference(group_index, face_index, m_groups[group_index].order, identity_permutation);
-    Matrix trace = Matrix::from_shape({quadrature->trace.shape()[0], nodes.size()});
-    for (std::size_t q = 0; q < trace.shape()[0]; ++q) {
+    Matrix face_node_trace =
+        Matrix::from_shape({reference_face_rule->trace.shape()[0], nodes.size()});
+    for (std::size_t q = 0; q < face_node_trace.shape()[0]; ++q) {
       for (std::size_t node = 0; node < nodes.size(); ++node) {
-        trace(q, node) = quadrature->trace(q, nodes[node]);
+        face_node_trace(q, node) = reference_face_rule->trace(q, nodes[node]);
       }
     }
     // Integrate the interpolated nodal flux with the full face mass matrix.
-    Matrix lift = xt::linalg::dot(xt::transpose(trace), quadrature->lift);
+    Matrix lift = xt::linalg::dot(xt::transpose(face_node_trace), reference_face_rule->lift);
     entry->second = std::make_shared<const NodalFaceRule>(
         NodalFaceRule{.nodes = std::move(nodes), .lift = std::move(lift)});
     return entry->second;
