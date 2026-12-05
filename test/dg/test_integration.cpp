@@ -436,6 +436,12 @@ TEST(DGIntegrationDimensionTest, interval_has_only_x_volume_operators) {
   EXPECT_EQ(cell.stiffness_z().dimension(), 0);
   ASSERT_EQ(cell.faces.size(), 2);
   EXPECT_EQ(cell.faces[0].minus->quadrature, cell.faces[1].minus->quadrature);
+  for (const auto [endpoint, face] : std::views::enumerate(cell.faces)) {
+    ASSERT_TRUE(face.minus_nodal);
+    EXPECT_EQ(face.minus_nodal->nodes,
+              (std::vector<std::size_t>{static_cast<std::size_t>(endpoint)}));
+    EXPECT_FALSE(face.plus_nodal);
+  }
 }
 
 TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_shares_both_oriented_rules) {
