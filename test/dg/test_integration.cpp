@@ -188,7 +188,7 @@ TEST_P(DGIntegrationTest, mass_and_stiffness_satisfy_physical_integral_identitie
     dg::Integration::Matrix boundary_x = xt::zeros<double>({nodes, nodes});
     dg::Integration::Matrix boundary_y = xt::zeros<double>({nodes, nodes});
     for (const auto& face : cell.faces) {
-      const auto& trace = face.minus->trace;
+      const auto& trace = face.interior->trace;
       auto weights = xt::empty<double>({face.point_count()});
       for (std::size_t q = 0; q < face.point_count(); ++q) {
         weights(q) = face.physical_weight(q);
@@ -217,12 +217,12 @@ TEST_P(DGIntegrationTest, unequal_orders_trace_the_same_polynomial_at_shared_fac
     for (const auto& face : cell.faces) {
       if (face.is_boundary()) continue;
       ++interior_sides;
-      EXPECT_FALSE(face.minus_nodal);
-      EXPECT_FALSE(face.plus_nodal);
+      EXPECT_FALSE(face.interior_nodal);
+      EXPECT_FALSE(face.exterior_nodal);
       const auto& neighbor = integration.cell(face.neighbor_cell);
-      const auto& minus_nodes = groups[cell.group_index].nodes;
-      const auto& plus_nodes = groups[neighbor.group_index].nodes;
-      ASSERT_EQ(face.minus->trace.shape()[0], face.plus->trace.shape()[0]);
+      const auto& interior_nodes = groups[cell.group_index].nodes;
+      const auto& exterior_nodes = groups[neighbor.group_index].nodes;
+      ASSERT_EQ(face.interior->trace.shape()[0], face.exterior->trace.shape()[0]);
       for (std::size_t q = 0; q < face.point_count(); ++q) {
         // Constants, both coordinates, and a quadratic distinguish alignment errors.
         for (int polynomial = 0; polynomial < 4; ++polynomial) {
@@ -232,16 +232,18 @@ TEST_P(DGIntegrationTest, unequal_orders_trace_the_same_polynomial_at_shared_fac
             if (polynomial == 2) return y;
             return x * x + x * y + y * y;
           };
-          double minus = 0.0, plus = 0.0;
-          for (std::size_t i = 0; i < minus_nodes.shape()[1]; ++i) {
-            minus += face.minus->trace(q, i) * value(minus_nodes(cell.group_cell_index, i, 0),
-                                                     minus_nodes(cell.group_cell_index, i, 1));
+          double interior_trace = 0.0, exterior_trace = 0.0;
+          for (std::size_t i = 0; i < interior_nodes.shape()[1]; ++i) {
+            interior_trace +=
+                face.interior->trace(q, i) * value(interior_nodes(cell.group_cell_index, i, 0),
+                                                   interior_nodes(cell.group_cell_index, i, 1));
           }
-          for (std::size_t i = 0; i < plus_nodes.shape()[1]; ++i) {
-            plus += face.plus->trace(q, i) * value(plus_nodes(neighbor.group_cell_index, i, 0),
-                                                   plus_nodes(neighbor.group_cell_index, i, 1));
+          for (std::size_t i = 0; i < exterior_nodes.shape()[1]; ++i) {
+            exterior_trace +=
+                face.exterior->trace(q, i) * value(exterior_nodes(neighbor.group_cell_index, i, 0),
+                                                   exterior_nodes(neighbor.group_cell_index, i, 1));
           }
-          EXPECT_NEAR(minus, plus, 1e-11);
+          EXPECT_NEAR(interior_trace, exterior_trace, 1e-11);
         }
       }
     }
@@ -257,22 +259,23 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
     for (const auto& face : cell.faces) {
       const bool matches = face.is_boundary() ||
                            integration.cell(face.neighbor_cell).group_index == cell.group_index;
-      ASSERT_EQ(bool(face.minus_nodal), matches);
-      EXPECT_EQ(bool(face.plus_nodal), matches && !face.is_boundary());
-      if (matches) EXPECT_EQ(face.minus_nodal->nodes.size(), 4);
+      ASSERT_EQ(bool(face.interior_nodal), matches);
+      EXPECT_EQ(bool(face.exterior_nodal), matches && !face.is_boundary());
+      if (matches) EXPECT_EQ(face.interior_nodal->nodes.size(), 4);
     }
   }
 
   using dg::solver::LinearDG2D;
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u) + 2.0 * dg::dy(u)});
-  const auto flux = [](auto, auto, const auto&, auto minus, auto plus) {
-    return std::vector{0.5 * (minus[0] + plus[0])};
+  const auto flux = [](auto, auto, const auto&, auto interior_normal_flux,
+                       auto exterior_normal_flux) {
+    return std::vector{0.5 * (interior_normal_flux[0] + exterior_normal_flux[0])};
   };
   std::vector<double> boundary_traces;
-  const auto boundary = [&](auto left, const auto&, auto right) {
-    boundary_traces.push_back(left[0]);
-    right[0] = -left[0];
+  const auto boundary = [&](auto interior_trace, const auto&, auto exterior_trace) {
+    boundary_traces.push_back(interior_trace[0]);
+    exterior_trace[0] = -interior_trace[0];
   };
   const LinearDG2D quadrature(mesh, space, equations, flux, boundary);
   const LinearDG2D nodal(mesh, space, equations,
@@ -289,7 +292,7 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
   for (const auto& cell : integration.cells()) {
     for (const auto& face : cell.faces) {
       if (!face.is_boundary()) continue;
-      for (const auto node : face.minus_nodal->nodes) {
+      for (const auto node : face.interior_nodal->nodes) {
         nodal_traces.push_back(state.groups[cell.group_index](cell.group_cell_index, node, 0));
       }
     }
@@ -340,7 +343,7 @@ TEST_P(DGIntegrationTest, reference_operators_are_shared_and_own_their_lifetime)
   EXPECT_EQ(integration.cell(1).reference, integration.cell(2).reference);
   EXPECT_NE(integration.cell(0).reference, integration.cell(1).reference);
   EXPECT_EQ(copy.cell(1).reference, integration.cell(1).reference);
-  EXPECT_EQ(copy.cell(1).faces[0].minus, integration.cell(1).faces[0].minus);
+  EXPECT_EQ(copy.cell(1).faces[0].interior, integration.cell(1).faces[0].interior);
   EXPECT_EQ(copy.cell(1).faces[0].point_count(), 4);
   const auto mass = copy.cell(1).mass();
   EXPECT_NEAR(std::accumulate(mass.begin(), mass.end(), 0.0), 1.4375, 1e-11);
@@ -353,9 +356,9 @@ TEST_P(DGIntegrationTest, face_rules_share_reference_data_and_apply_cell_scaling
   const dg::Connectivity connectivity(mesh);
   const dg::Geometry geometry(mesh);
   const dg::Integration integration(mesh, space, connectivity, geometry);
-  const auto quadrature = integration.cell(0).faces[0].minus->quadrature;
+  const auto quadrature = integration.cell(0).faces[0].interior->quadrature;
   for (std::size_t face = 0; face < 3; ++face) {
-    EXPECT_EQ(integration.cell(1).faces[face].minus, integration.cell(2).faces[face].minus);
+    EXPECT_EQ(integration.cell(1).faces[face].interior, integration.cell(2).faces[face].interior);
   }
   bool forward = false;
   reversed = false;
@@ -364,7 +367,7 @@ TEST_P(DGIntegrationTest, face_rules_share_reference_data_and_apply_cell_scaling
     const auto inverse_mass = cell.inverse_mass();
     for (std::size_t f = 0; f < cell.faces.size(); ++f) {
       const auto& face = cell.faces[f];
-      EXPECT_EQ(face.minus->quadrature, quadrature);
+      EXPECT_EQ(face.interior->quadrature, quadrature);
       EXPECT_EQ(face.point_count(), 4);
       double measure = 0.0;
       for (std::size_t q = 0; q < face.point_count(); ++q) {
@@ -373,29 +376,29 @@ TEST_P(DGIntegrationTest, face_rules_share_reference_data_and_apply_cell_scaling
         for (std::size_t i = 0; i < cell.node_count(); ++i) {
           double lift = 0.0;
           for (std::size_t j = 0; j < cell.node_count(); ++j) {
-            lift += inverse_mass(i, j) * face.minus->trace(q, j) * face.physical_weight(q);
+            lift += inverse_mass(i, j) * face.interior->trace(q, j) * face.physical_weight(q);
           }
           EXPECT_NEAR(face.physical_lift(q, i), lift, 1e-11);
         }
       }
       EXPECT_NEAR(measure, geometry.cell(cell_index).faces[f].measure, 1e-12);
       if (face.is_boundary()) {
-        EXPECT_EQ(face.plus, nullptr);
+        EXPECT_EQ(face.exterior, nullptr);
         continue;
       }
-      EXPECT_EQ(face.plus->quadrature, quadrature);
+      EXPECT_EQ(face.exterior->quadrature, quadrature);
       const auto& connection = connectivity.faces(cell_index)[f];
       const auto& opposite = integration.cell(face.neighbor_cell).faces[connection.neighbor_face];
       if (connection.vertex_permutation[0] == 0) {
         forward = true;
-        EXPECT_EQ(face.plus, opposite.minus);
+        EXPECT_EQ(face.exterior, opposite.interior);
       } else {
         reversed = true;
-        EXPECT_NE(face.plus, opposite.minus);
+        EXPECT_NE(face.exterior, opposite.interior);
         for (std::size_t q = 0; q < face.point_count(); ++q) {
-          for (std::size_t node = 0; node < face.plus->trace.shape()[1]; ++node) {
-            EXPECT_NEAR(face.plus->trace(q, node),
-                        opposite.minus->trace(face.point_count() - 1 - q, node), 1e-12);
+          for (std::size_t node = 0; node < face.exterior->trace.shape()[1]; ++node) {
+            EXPECT_NEAR(face.exterior->trace(q, node),
+                        opposite.interior->trace(face.point_count() - 1 - q, node), 1e-12);
           }
         }
       }
@@ -435,12 +438,12 @@ TEST(DGIntegrationDimensionTest, interval_has_only_x_volume_operators) {
   EXPECT_EQ(cell.stiffness_y().dimension(), 0);
   EXPECT_EQ(cell.stiffness_z().dimension(), 0);
   ASSERT_EQ(cell.faces.size(), 2);
-  EXPECT_EQ(cell.faces[0].minus->quadrature, cell.faces[1].minus->quadrature);
+  EXPECT_EQ(cell.faces[0].interior->quadrature, cell.faces[1].interior->quadrature);
   for (const auto [endpoint, face] : std::views::enumerate(cell.faces)) {
-    ASSERT_TRUE(face.minus_nodal);
-    EXPECT_EQ(face.minus_nodal->nodes,
+    ASSERT_TRUE(face.interior_nodal);
+    EXPECT_EQ(face.interior_nodal->nodes,
               (std::vector<std::size_t>{static_cast<std::size_t>(endpoint)}));
-    EXPECT_FALSE(face.plus_nodal);
+    EXPECT_FALSE(face.exterior_nodal);
   }
 }
 
@@ -462,11 +465,11 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_shares_both_orien
   const auto& cell = integration.cell(0);
   const auto& first = cell.faces[shared_face];
   const auto& second = integration.cell(1).faces[shared_face];
-  ASSERT_TRUE(first.plus);
-  ASSERT_TRUE(second.plus);
-  EXPECT_EQ(first.minus, second.plus);
-  EXPECT_EQ(first.plus, second.minus);
-  EXPECT_EQ(first.minus->quadrature, first.plus->quadrature);
+  ASSERT_TRUE(first.exterior);
+  ASSERT_TRUE(second.exterior);
+  EXPECT_EQ(first.interior, second.exterior);
+  EXPECT_EQ(first.exterior, second.interior);
+  EXPECT_EQ(first.interior->quadrature, first.exterior->quadrature);
 
   const auto weak_z = xt::linalg::dot(cell.inverse_mass(), cell.stiffness_z());
   ASSERT_EQ(cell.weak_derivative_z.size(), weak_z.size());
@@ -484,16 +487,16 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_aligns_high_order
   const auto& nodes = space.element_groups().front().nodes;
   const auto& first = integration.cell(0).faces[3];
   const auto& second = integration.cell(1).faces[3];
-  ASSERT_TRUE(first.minus_nodal);
-  ASSERT_TRUE(first.plus_nodal);
-  EXPECT_EQ(first.minus_nodal, second.plus_nodal);
-  EXPECT_EQ(first.plus_nodal, second.minus_nodal);
-  ASSERT_EQ(first.minus_nodal->nodes.size(), 21);
-  ASSERT_EQ(first.plus_nodal->nodes.size(), 21);
+  ASSERT_TRUE(first.interior_nodal);
+  ASSERT_TRUE(first.exterior_nodal);
+  EXPECT_EQ(first.interior_nodal, second.exterior_nodal);
+  EXPECT_EQ(first.exterior_nodal, second.interior_nodal);
+  ASSERT_EQ(first.interior_nodal->nodes.size(), 21);
+  ASSERT_EQ(first.exterior_nodal->nodes.size(), 21);
   for (std::size_t q = 0; q < 21; ++q) {
     for (std::size_t physical_axis = 0; physical_axis < 3; ++physical_axis) {
-      EXPECT_NEAR(nodes(0, first.minus_nodal->nodes[q], physical_axis),
-                  nodes(1, first.plus_nodal->nodes[q], physical_axis), 1e-12);
+      EXPECT_NEAR(nodes(0, first.interior_nodal->nodes[q], physical_axis),
+                  nodes(1, first.exterior_nodal->nodes[q], physical_axis), 1e-12);
     }
   }
 }

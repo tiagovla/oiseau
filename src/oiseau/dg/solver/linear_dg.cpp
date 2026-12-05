@@ -48,14 +48,14 @@ struct LinearDG<Dimension>::Impl {
 
   struct FaceScratch {
     explicit FaceScratch(std::size_t fields)
-        : left(fields),
-          right(fields),
+        : interior_trace(fields),
+          exterior_trace(fields),
           interior_normal_flux(fields),
           exterior_normal_flux(fields),
           correction(fields) {}
 
-    std::vector<double> left;
-    std::vector<double> right;
+    std::vector<double> interior_trace;
+    std::vector<double> exterior_trace;
     std::vector<double> interior_normal_flux;
     std::vector<double> exterior_normal_flux;
     std::vector<double> correction;
@@ -331,24 +331,24 @@ struct LinearDG<Dimension>::Impl {
   }
 
   void set_face_flux_correction(const FaceFluxOperators& operators, FaceScratch& scratch) const {
-    const auto fields = scratch.left.size();
+    const auto fields = scratch.interior_trace.size();
     for (std::size_t equation = 0; equation < fields; ++equation) {
       const auto* normal_matrix = operators.normal_flux_matrix.data() + equation * fields;
       double interior_flux = 0.0;
       double exterior_flux = 0.0;
       for (std::size_t field = 0; field < fields; ++field) {
-        interior_flux += normal_matrix[field] * scratch.left[field];
-        exterior_flux += normal_matrix[field] * scratch.right[field];
+        interior_flux += normal_matrix[field] * scratch.interior_trace[field];
+        exterior_flux += normal_matrix[field] * scratch.exterior_trace[field];
       }
       scratch.interior_normal_flux[equation] = interior_flux;
       scratch.exterior_normal_flux[equation] = exterior_flux;
     }
     if (flux_into) {
-      flux_into(scratch.left, scratch.right, operators.normal, scratch.interior_normal_flux,
-                scratch.exterior_normal_flux, scratch.correction);
+      flux_into(scratch.interior_trace, scratch.exterior_trace, operators.normal,
+                scratch.interior_normal_flux, scratch.exterior_normal_flux, scratch.correction);
     } else {
       scratch.correction =
-          numerical_flux(scratch.left, scratch.right, operators.normal,
+          numerical_flux(scratch.interior_trace, scratch.exterior_trace, operators.normal,
                          scratch.interior_normal_flux, scratch.exterior_normal_flux);
     }
     if (scratch.correction.size() != fields) {
@@ -362,26 +362,27 @@ struct LinearDG<Dimension>::Impl {
   void add_face_derivative(const Integration::FaceRule& face, const FaceFluxOperators& operators,
                            NodalValues cell, NodalValues neighbor, double* derivative,
                            FaceScratch& scratch) const {
-    const auto fields = scratch.left.size();
+    const auto fields = scratch.interior_trace.size();
     const auto node_count = cell.node_count;
-    const auto* minus_nodal =
-        face_integration == FaceIntegration::Nodal ? face.minus_nodal.get() : nullptr;
-    const auto* plus_nodal = minus_nodal ? face.plus_nodal.get() : nullptr;
-    const auto& face_lift = minus_nodal ? minus_nodal->lift : face.minus->lift;
-    const auto sample_count = minus_nodal ? minus_nodal->nodes.size() : face.point_count();
+    const auto* interior_nodal =
+        face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
+    const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
+    const auto& face_lift = interior_nodal ? interior_nodal->lift : face.interior->lift;
+    const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
-      if (minus_nodal) {
-        gather_trace(scratch.left, minus_nodal->nodes[sample], cell);
+      if (interior_nodal) {
+        gather_trace(scratch.interior_trace, interior_nodal->nodes[sample], cell);
       } else {
-        interpolate_trace(scratch.left, face.minus->trace, sample, cell);
+        interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
       }
       if (face.is_boundary()) {
-        std::ranges::copy(scratch.left, scratch.right.begin());
-        if (boundary_state) boundary_state(scratch.left, operators.normal, scratch.right);
-      } else if (plus_nodal) {
-        gather_trace(scratch.right, plus_nodal->nodes[sample], neighbor);
+        std::ranges::copy(scratch.interior_trace, scratch.exterior_trace.begin());
+        if (boundary_state)
+          boundary_state(scratch.interior_trace, operators.normal, scratch.exterior_trace);
+      } else if (exterior_nodal) {
+        gather_trace(scratch.exterior_trace, exterior_nodal->nodes[sample], neighbor);
       } else {
-        interpolate_trace(scratch.right, face.plus->trace, sample, neighbor);
+        interpolate_trace(scratch.exterior_trace, face.exterior->trace, sample, neighbor);
       }
 
       set_face_flux_correction(operators, scratch);
@@ -492,20 +493,22 @@ template <std::size_t Dimension>
 auto LinearDG<Dimension>::rusanov(WaveSpeed wave_speed) -> NumericalFlux {
   if (!wave_speed) throw std::invalid_argument("Rusanov flux requires a wave-speed bound");
   return [wave_speed = std::move(wave_speed)](
-             std::span<const double> left, std::span<const double> right, const Normal& normal,
-             std::span<const double> left_flux, std::span<const double> right_flux) {
-    if (left.size() != right.size() || left.size() != left_flux.size() ||
-        left.size() != right_flux.size()) {
+             std::span<const double> interior_trace, std::span<const double> exterior_trace,
+             const Normal& normal, std::span<const double> interior_normal_flux,
+             std::span<const double> exterior_normal_flux) {
+    if (interior_trace.size() != exterior_trace.size() ||
+        interior_trace.size() != interior_normal_flux.size() ||
+        interior_trace.size() != exterior_normal_flux.size()) {
       throw std::invalid_argument("Rusanov flux state and physical flux sizes must match");
     }
     const auto speed = wave_speed(normal);
     if (!std::isfinite(speed) || speed < 0.0) {
       throw std::invalid_argument("Rusanov wave-speed bound must be finite and nonnegative");
     }
-    std::vector<double> flux(left.size());
+    std::vector<double> flux(interior_trace.size());
     for (std::size_t field = 0; field < flux.size(); ++field) {
-      flux[field] =
-          0.5 * (left_flux[field] + right_flux[field]) - 0.5 * speed * (right[field] - left[field]);
+      flux[field] = 0.5 * (interior_normal_flux[field] + exterior_normal_flux[field]) -
+                    0.5 * speed * (exterior_trace[field] - interior_trace[field]);
     }
     return flux;
   };

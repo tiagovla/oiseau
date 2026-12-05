@@ -48,11 +48,14 @@ class LinearDG {
                          std::conditional_t<Dimension == 2, std::function<double(double, double)>,
                                             std::function<double(double, double, double)>>>;
   /// Receives the interior trace, outward normal, and writable exterior trace.
-  /// The exterior starts as a copy of the interior.
+  /// The interior trace comes from the local cell. The exterior trace starts as a copy of it.
   using BoundaryState =
       std::function<void(std::span<const double>, const Normal&, std::span<double>)>;
   using WaveSpeed = std::function<double(const Normal&)>;
-  /// Arguments are left/right traces, outward normal, then each side's physical normal flux.
+  /// Receives the interior and exterior traces, outward normal, then the interior and exterior
+  /// normal fluxes. The interior trace comes from the local cell. The exterior trace comes from the
+  /// neighbor or the boundary ghost state. Both physical normal fluxes use the local cell's outward
+  /// normal.
   using NumericalFlux = std::function<std::vector<double>(
       std::span<const double>, std::span<const double>, const Normal&, std::span<const double>,
       std::span<const double>)>;

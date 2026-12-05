@@ -106,29 +106,31 @@ TEST(test_linear_dg, passes_both_normal_fluxes_to_the_policy_and_lifts_its_corre
                                      {dg::dt(u) == -dg::dx(v), dg::dt(v) == -2.0 * dg::dx(u)});
   std::vector<double> normals;
   const dg::solver::LinearDG1D::NumericalFlux flux =
-      [&normals](std::span<const double> left, std::span<const double> right,
-                 const dg::solver::LinearDG1D::Normal& normal, std::span<const double> left_flux,
-                 std::span<const double> right_flux) {
+      [&normals](std::span<const double> interior_trace, std::span<const double> exterior_trace,
+                 const dg::solver::LinearDG1D::Normal& normal,
+                 std::span<const double> interior_normal_flux,
+                 std::span<const double> exterior_normal_flux) {
         normals.push_back(normal[0]);
-        EXPECT_NEAR(left[0], 2.0, 1e-12);
-        EXPECT_NEAR(left[1], 3.0, 1e-12);
-        EXPECT_NEAR(right[0], 3.0, 1e-12);
-        EXPECT_NEAR(right[1], 1.0, 1e-12);
-        EXPECT_NEAR(left_flux[0], 3.0 * normal[0], 1e-12);
-        EXPECT_NEAR(left_flux[1], 4.0 * normal[0], 1e-12);
-        EXPECT_NEAR(right_flux[0], normal[0], 1e-12);
-        EXPECT_NEAR(right_flux[1], 6.0 * normal[0], 1e-12);
-        return std::vector<double>{left_flux[0] + 1.0, left_flux[1] - 2.0};
+        EXPECT_NEAR(interior_trace[0], 2.0, 1e-12);
+        EXPECT_NEAR(interior_trace[1], 3.0, 1e-12);
+        EXPECT_NEAR(exterior_trace[0], 3.0, 1e-12);
+        EXPECT_NEAR(exterior_trace[1], 1.0, 1e-12);
+        EXPECT_NEAR(interior_normal_flux[0], 3.0 * normal[0], 1e-12);
+        EXPECT_NEAR(interior_normal_flux[1], 4.0 * normal[0], 1e-12);
+        EXPECT_NEAR(exterior_normal_flux[0], normal[0], 1e-12);
+        EXPECT_NEAR(exterior_normal_flux[1], 6.0 * normal[0], 1e-12);
+        return std::vector<double>{interior_normal_flux[0] + 1.0, interior_normal_flux[1] - 2.0};
       };
   const double* boundary_buffer = nullptr;
   const dg::solver::LinearDG1D solver(
-      mesh, {1}, equations, flux, [&boundary_buffer](auto interior, const auto&, auto exterior) {
-        if (!boundary_buffer) boundary_buffer = exterior.data();
-        EXPECT_EQ(exterior.data(), boundary_buffer);
-        EXPECT_DOUBLE_EQ(exterior[0], interior[0]);
-        EXPECT_DOUBLE_EQ(exterior[1], interior[1]);
-        exterior[0] += 1.0;
-        exterior[1] -= 2.0;
+      mesh, {1}, equations, flux,
+      [&boundary_buffer](auto interior_trace, const auto&, auto exterior_trace) {
+        if (!boundary_buffer) boundary_buffer = exterior_trace.data();
+        EXPECT_EQ(exterior_trace.data(), boundary_buffer);
+        EXPECT_DOUBLE_EQ(exterior_trace[0], interior_trace[0]);
+        EXPECT_DOUBLE_EQ(exterior_trace[1], interior_trace[1]);
+        exterior_trace[0] += 1.0;
+        exterior_trace[1] -= 2.0;
       });
   auto state = solver.initial_state(u, [](double) { return 2.0; });
   solver.set_initial_condition(state, v, [](double) { return 3.0; });
@@ -202,7 +204,7 @@ TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
     const dg::Space space(mesh, order);
     const dg::solver::LinearDG1D solver(
         mesh, space, equations, [](const auto&) { return 1.0; },
-        [](const auto&, const auto&, auto exterior) { exterior[0] = 0.0; });
+        [](const auto&, const auto&, auto exterior_trace) { exterior_trace[0] = 0.0; });
     auto state = solver.initial_state(u, pulse);
     time::RK4 rk4;
     time::run(rk4, solver, state, 0.0, final_time / steps, steps);
@@ -241,20 +243,21 @@ TEST(test_linear_dg, in_place_flux_matches_returned_flux_and_reuses_output) {
   using DG = dg::solver::LinearDG1D;
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
-  DG::Policies policies{.numerical_flux = [](auto, auto, const auto&, auto left_flux, auto) {
-    return std::vector<double>{left_flux[0] + 0.5};
-  }};
+  DG::Policies policies{
+      .numerical_flux = [](auto, auto, const auto&, auto interior_normal_flux, auto) {
+        return std::vector<double>{interior_normal_flux[0] + 0.5};
+      }};
   const DG returning(mesh, {1}, equations, policies);
   const auto state = returning.initial_state(u, [](double x) { return x; });
   const auto expected = returning.rhs(state);
 
   const double* buffer = nullptr;
   std::size_t face_calls = 0;
-  policies.flux_into = [&](auto, auto, const auto&, auto left_flux, auto, auto output) {
+  policies.flux_into = [&](auto, auto, const auto&, auto interior_normal_flux, auto, auto output) {
     if (!buffer) buffer = output.data();
     EXPECT_EQ(output.data(), buffer);
     ASSERT_EQ(output.size(), 1u);
-    output[0] = left_flux[0] + 0.5;
+    output[0] = interior_normal_flux[0] + 0.5;
     ++face_calls;
   };
   EXPECT_THROW(DG(mesh, {1}, equations, policies), std::invalid_argument);

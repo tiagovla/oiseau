@@ -396,8 +396,8 @@ class FaceRuleBuilder {
       const auto corners = local_faces[face_index].size();
       auto neighbor_group = group_index;
       auto quadrature_order = m_groups[group_index].order;
-      auto minus_permutation = identity_permutation;
-      auto plus_permutation = identity_permutation;
+      auto interior_permutation = identity_permutation;
+      auto exterior_permutation = identity_permutation;
       if (!connection.is_boundary()) {
         const auto& neighbor = cells.at(connection.neighbor_cell);
         if (!neighbor.has_group()) {
@@ -409,42 +409,42 @@ class FaceRuleBuilder {
         // Use the lower-indexed cell's face ordering in 3D so both cells sample the same
         // points in the same order, even for nonsymmetric cubature.
         if (geometry.dimension == 3 && connection.neighbor_cell < cell_index) {
-          minus_permutation = inverse_face_permutation(permutation, corners);
+          interior_permutation = inverse_face_permutation(permutation, corners);
         } else {
-          plus_permutation = permutation;
+          exterior_permutation = permutation;
         }
       }
-      face_rule.minus =
-          face_reference(group_index, face_index, quadrature_order, minus_permutation);
+      face_rule.interior =
+          face_reference(group_index, face_index, quadrature_order, interior_permutation);
       face_rule.weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
       face_rule.lift_scale = face_rule.weight_scale / cell_rule.volume_jacobian;
       if (!connection.is_boundary()) {
-        face_rule.plus = face_reference(neighbor_group, connection.neighbor_face, quadrature_order,
-                                        plus_permutation);
+        face_rule.exterior = face_reference(neighbor_group, connection.neighbor_face,
+                                            quadrature_order, exterior_permutation);
       }
       // Space groups are keyed by cell type and polynomial order.
       if (group_index != neighbor_group) continue;
       set_nodal_face_rules(face_rule, group_index, face_index, connection.neighbor_face,
-                           minus_permutation, plus_permutation);
+                           interior_permutation, exterior_permutation);
     }
   }
 
  private:
   void set_nodal_face_rules(Integration::FaceRule& face_rule, std::size_t group_index,
                             std::size_t face_index, std::size_t neighbor_face,
-                            const FacePermutation& minus_permutation,
-                            const FacePermutation& plus_permutation) {
-    const auto minus = nodal_face_reference(group_index, face_index, minus_permutation);
+                            const FacePermutation& interior_permutation,
+                            const FacePermutation& exterior_permutation) {
+    const auto interior = nodal_face_reference(group_index, face_index, interior_permutation);
     if (face_rule.is_boundary()) {
-      face_rule.minus_nodal = minus;
+      face_rule.interior_nodal = interior;
       return;
     }
-    if (!minus) return;
+    if (!interior) return;
 
-    const auto plus = nodal_face_reference(group_index, neighbor_face, plus_permutation);
-    if (!plus) return;
-    face_rule.minus_nodal = minus;
-    face_rule.plus_nodal = plus;
+    const auto exterior = nodal_face_reference(group_index, neighbor_face, exterior_permutation);
+    if (!exterior) return;
+    face_rule.interior_nodal = interior;
+    face_rule.exterior_nodal = exterior;
   }
 
   std::shared_ptr<const ReferenceFaceRule> face_reference(std::size_t group_index,
