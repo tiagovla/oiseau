@@ -48,12 +48,16 @@ struct LinearDG<Dimension>::Impl {
 
   struct FaceScratch {
     explicit FaceScratch(std::size_t fields)
-        : left(fields), right(fields), left_flux(fields), right_flux(fields), correction(fields) {}
+        : left(fields),
+          right(fields),
+          interior_normal_flux(fields),
+          exterior_normal_flux(fields),
+          correction(fields) {}
 
     std::vector<double> left;
     std::vector<double> right;
-    std::vector<double> left_flux;
-    std::vector<double> right_flux;
+    std::vector<double> interior_normal_flux;
+    std::vector<double> exterior_normal_flux;
     std::vector<double> correction;
   };
 
@@ -333,21 +337,22 @@ struct LinearDG<Dimension>::Impl {
         interior_flux += normal_matrix[field] * scratch.left[field];
         exterior_flux += normal_matrix[field] * scratch.right[field];
       }
-      scratch.left_flux[equation] = interior_flux;
-      scratch.right_flux[equation] = exterior_flux;
+      scratch.interior_normal_flux[equation] = interior_flux;
+      scratch.exterior_normal_flux[equation] = exterior_flux;
     }
     if (flux_into) {
-      flux_into(scratch.left, scratch.right, operators.normal, scratch.left_flux,
-                scratch.right_flux, scratch.correction);
+      flux_into(scratch.left, scratch.right, operators.normal, scratch.interior_normal_flux,
+                scratch.exterior_normal_flux, scratch.correction);
     } else {
-      scratch.correction = numerical_flux(scratch.left, scratch.right, operators.normal,
-                                          scratch.left_flux, scratch.right_flux);
+      scratch.correction =
+          numerical_flux(scratch.left, scratch.right, operators.normal,
+                         scratch.interior_normal_flux, scratch.exterior_normal_flux);
     }
     if (scratch.correction.size() != fields) {
       throw std::invalid_argument("Numerical flux must return one value per equation field");
     }
     for (std::size_t equation = 0; equation < fields; ++equation) {
-      scratch.correction[equation] -= scratch.left_flux[equation];
+      scratch.correction[equation] -= scratch.interior_normal_flux[equation];
     }
   }
 
@@ -401,6 +406,7 @@ struct LinearDG<Dimension>::Impl {
       const auto values = nodal_values(state, cell, fields);
       auto* derivative = output.groups[cell.group_index].data() +
                          cell.group_cell_index * values.node_count * fields;
+      // Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
       set_volume_derivative(cell, values, fields, derivative, reference_flux);
 
       const auto& operators = normal_flux_operators[cell_index];
