@@ -377,8 +377,9 @@ struct LinearDG<Dimension>::Impl {
       }
       if (face.is_boundary()) {
         std::ranges::copy(scratch.interior_trace, scratch.exterior_trace.begin());
-        if (boundary_state)
+        if (boundary_state) {
           boundary_state(scratch.interior_trace, operators.normal, scratch.exterior_trace);
+        }
       } else if (exterior_nodal) {
         gather_trace(scratch.exterior_trace, exterior_nodal->nodes[sample], neighbor);
       } else {
