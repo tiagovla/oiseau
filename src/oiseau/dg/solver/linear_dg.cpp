@@ -255,18 +255,20 @@ struct LinearDG<Dimension>::Impl {
       const double* node_values, std::size_t fields, std::size_t equation,
       const std::array<double, 9>& inverse_jacobian) const {
     std::array<double, Dimension> physical_flux{};
-    for (std::size_t direction = 0; direction < Dimension; ++direction) {
+    for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
       for (std::size_t field = 0; field < fields; ++field) {
-        physical_flux[direction] += flux_matrices[direction][equation][field] * node_values[field];
+        physical_flux[physical_axis] +=
+            flux_matrices[physical_axis][equation][field] * node_values[field];
       }
     }
-    std::array<double, Dimension> transformed_flux{};
-    for (std::size_t axis = 0; axis < Dimension; ++axis) {
-      for (std::size_t direction = 0; direction < Dimension; ++direction) {
-        transformed_flux[axis] += inverse_jacobian[axis * 3 + direction] * physical_flux[direction];
+    std::array<double, Dimension> reference_flux{};
+    for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
+      for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
+        reference_flux[reference_axis] +=
+            inverse_jacobian[reference_axis * 3 + physical_axis] * physical_flux[physical_axis];
       }
     }
-    return transformed_flux;
+    return reference_flux;
   }
 
   static double flux_divergence(const ReferenceFlux& reference_flux,
@@ -276,8 +278,9 @@ struct LinearDG<Dimension>::Impl {
     double value = 0.0;
     for (std::size_t trial = 0; trial < node_count; ++trial) {
       const auto index = test * node_count + trial;
-      for (std::size_t axis = 0; axis < Dimension; ++axis) {
-        value += derivatives[axis][index] * reference_flux[axis][trial * fields + equation];
+      for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
+        value += derivatives[reference_axis][index] *
+                 reference_flux[reference_axis][trial * fields + equation];
       }
     }
     return value;
@@ -296,8 +299,8 @@ struct LinearDG<Dimension>::Impl {
       for (std::size_t equation = 0; equation < fields; ++equation) {
         const auto flux = reference_flux_at_node(values.data + trial * fields, fields, equation,
                                                  cell.inverse_jacobian);
-        for (std::size_t axis = 0; axis < Dimension; ++axis) {
-          reference_flux[axis][trial * fields + equation] = flux[axis];
+        for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
+          reference_flux[reference_axis][trial * fields + equation] = flux[reference_axis];
         }
       }
     }

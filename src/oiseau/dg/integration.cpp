@@ -201,16 +201,16 @@ Matrix interpolation_on_points(const ReferenceOperators& operators, const Matrix
   return xt::linalg::dot(vandermonde, operators.inverse_vandermonde);
 }
 
-Matrix physical_stiffness(const Integration::CellRule& cell, std::size_t d) {
+Matrix physical_stiffness(const Integration::CellRule& cell, std::size_t physical_axis) {
   if (!cell.reference) return {};
   const auto& reference = *cell.reference;
-  const auto has_y = reference.stiffness_s.dimension() == 2;
-  const auto has_z = reference.stiffness_t.dimension() == 2;
-  if ((d == 1 && !has_y) || (d == 2 && !has_z)) return {};
+  const auto has_s = reference.stiffness_s.dimension() == 2;
+  const auto has_t = reference.stiffness_t.dimension() == 2;
+  if ((physical_axis == 1 && !has_s) || (physical_axis == 2 && !has_t)) return {};
   const auto& inverse_jacobian = cell.inverse_jacobian;
-  Matrix stiffness = inverse_jacobian[d] * reference.stiffness_r;
-  if (has_y) stiffness += inverse_jacobian[3 + d] * reference.stiffness_s;
-  if (has_z) stiffness += inverse_jacobian[6 + d] * reference.stiffness_t;
+  Matrix stiffness = inverse_jacobian[physical_axis] * reference.stiffness_r;
+  if (has_s) stiffness += inverse_jacobian[3 + physical_axis] * reference.stiffness_s;
+  if (has_t) stiffness += inverse_jacobian[6 + physical_axis] * reference.stiffness_t;
   stiffness *= cell.volume_jacobian;
   return stiffness;
 }
@@ -247,21 +247,21 @@ std::vector<ReferenceOperators> make_group_operators(const mesh::Topology& topol
 }
 
 void set_weak_derivative(std::vector<double>& derivative, const Integration::CellRule& cell,
-                         std::size_t dimension, std::size_t d) {
+                         std::size_t dimension, std::size_t physical_axis) {
   const auto nodes = cell.node_count();
   const auto& reference = *cell.reference;
   const auto& inverse_jacobian = cell.inverse_jacobian;
-  const auto has_y = dimension >= 2;
-  const auto has_z = dimension == 3;
+  const auto has_s = dimension >= 2;
+  const auto has_t = dimension == 3;
   derivative.resize(nodes * nodes);
   for (std::size_t test = 0; test < nodes; ++test) {
     for (std::size_t trial = 0; trial < nodes; ++trial) {
-      auto entry = inverse_jacobian[d] * reference.weak_derivative_r(test, trial);
-      if (has_y) {
-        entry += inverse_jacobian[3 + d] * reference.weak_derivative_s(test, trial);
+      auto entry = inverse_jacobian[physical_axis] * reference.weak_derivative_r(test, trial);
+      if (has_s) {
+        entry += inverse_jacobian[3 + physical_axis] * reference.weak_derivative_s(test, trial);
       }
-      if (has_z) {
-        entry += inverse_jacobian[6 + d] * reference.weak_derivative_t(test, trial);
+      if (has_t) {
+        entry += inverse_jacobian[6 + physical_axis] * reference.weak_derivative_t(test, trial);
       }
       derivative[test * nodes + trial] = entry;
     }
