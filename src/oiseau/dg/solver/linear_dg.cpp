@@ -305,15 +305,16 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  static void set_trace(std::vector<double>& trace, const Integration::ReferenceFaceRule& rule,
-                        const Integration::NodalFaceRule* nodal, std::size_t q,
-                        NodalValues values) {
+  static void gather_trace(std::vector<double>& trace, std::size_t volume_node,
+                           NodalValues values) {
     const auto fields = trace.size();
-    if (nodal) {
-      std::copy_n(values.data + nodal->nodes[q] * fields, fields, trace.begin());
-      return;
-    }
-    const auto* basis = rule.trace.data() + q * values.node_count;
+    std::copy_n(values.data + volume_node * fields, fields, trace.begin());
+  }
+
+  static void interpolate_trace(std::vector<double>& trace, const Integration::Matrix& trace_basis,
+                                std::size_t sample, NodalValues values) {
+    const auto fields = trace.size();
+    const auto* basis = trace_basis.data() + sample * values.node_count;
     std::ranges::fill(trace, 0.0);
     for (std::size_t node = 0; node < values.node_count; ++node) {
       for (std::size_t field = 0; field < fields; ++field) {
@@ -359,18 +360,24 @@ struct LinearDG<Dimension>::Impl {
         face_integration == FaceIntegration::Nodal ? face.minus_nodal.get() : nullptr;
     const auto* plus_nodal = minus_nodal ? face.plus_nodal.get() : nullptr;
     const auto& face_lift = minus_nodal ? minus_nodal->lift : face.minus->lift;
-    const auto face_points = minus_nodal ? minus_nodal->nodes.size() : face.point_count();
-    for (std::size_t q = 0; q < face_points; ++q) {
-      set_trace(scratch.left, *face.minus, minus_nodal, q, cell);
+    const auto sample_count = minus_nodal ? minus_nodal->nodes.size() : face.point_count();
+    for (std::size_t sample = 0; sample < sample_count; ++sample) {
+      if (minus_nodal) {
+        gather_trace(scratch.left, minus_nodal->nodes[sample], cell);
+      } else {
+        interpolate_trace(scratch.left, face.minus->trace, sample, cell);
+      }
       if (face.is_boundary()) {
         std::ranges::copy(scratch.left, scratch.right.begin());
         if (boundary_state) boundary_state(scratch.left, operators.normal, scratch.right);
+      } else if (plus_nodal) {
+        gather_trace(scratch.right, plus_nodal->nodes[sample], neighbor);
       } else {
-        set_trace(scratch.right, *face.plus, plus_nodal, q, neighbor);
+        interpolate_trace(scratch.right, face.plus->trace, sample, neighbor);
       }
 
       set_face_flux_correction(operators, scratch);
-      const auto* lift = face_lift.data() + q * node_count;
+      const auto* lift = face_lift.data() + sample * node_count;
       for (std::size_t test = 0; test < node_count; ++test) {
         for (std::size_t equation = 0; equation < fields; ++equation) {
           derivative[test * fields + equation] -=
