@@ -89,6 +89,7 @@ struct LinearDG<Dimension>::Impl {
         boundary_state(std::move(policies.boundary_state)),
         face_integration(policies.collocate_faces ? FaceIntegration::Nodal
                                                   : FaceIntegration::Quadrature) {
+    validate_solver_inputs();
     initialize_flux_matrices();
     initialize_normal_flux_operators();
   }
@@ -100,7 +101,7 @@ struct LinearDG<Dimension>::Impl {
     return mesh;
   }
 
-  void validate_flux_policy() const {
+  void validate_solver_inputs() const {
     if (static_cast<bool>(numerical_flux) == static_cast<bool>(flux_into)) {
       throw std::invalid_argument("LinearDG requires exactly one numerical flux policy");
     }
@@ -119,7 +120,6 @@ struct LinearDG<Dimension>::Impl {
   }
 
   void initialize_flux_matrices() {
-    validate_flux_policy();
     const auto fields = equations.fields();
     LOG_DEBUG("Assembling {}D linear DG flux matrices for {} fields", Dimension, fields.size());
     for (auto& matrix : flux_matrices) {
