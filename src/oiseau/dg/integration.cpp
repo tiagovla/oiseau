@@ -297,9 +297,9 @@ double dot(const Point& a, const Point& b) {
 
 Point difference(const Point& a, const Point& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 
-Matrix canonical_face_nodes(const ReferenceOperators& reference, std::size_t dimension) {
+std::vector<double> project_face_coordinates(const ReferenceOperators& reference,
+                                             std::size_t dimension) {
   const auto& face = reference.faces.front();
-  if (dimension == 1) return Matrix::from_shape({1, 0});
 
   // Project the volume nodes of one reference face onto its canonical coordinates.
   // Using volume nodes also covers tetrahedral faces whose nodal layout differs from RefTriangle.
@@ -326,6 +326,13 @@ Matrix canonical_face_nodes(const ReferenceOperators& reference, std::size_t dim
     coordinates.push_back(2.0 * u - 1.0);
     if (dimension == 3) coordinates.push_back(2.0 * v - 1.0);
   }
+  return coordinates;
+}
+
+Matrix canonical_face_nodes(const ReferenceOperators& reference, std::size_t dimension) {
+  if (dimension == 1) return Matrix::from_shape({1, 0});
+
+  const auto coordinates = project_face_coordinates(reference, dimension);
   const auto count = coordinates.size() / (dimension - 1);
   if (count != reference.element->number_of_face_nodes()) return {};
   Matrix nodes =
@@ -409,23 +416,30 @@ class FaceRuleBuilder {
                                         plus_permutation);
       }
       // Space groups are keyed by cell type and polynomial order.
-      if (group_index == neighbor_group) {
-        const auto minus = nodal_face_reference(group_index, face_index, minus_permutation);
-        if (connection.is_boundary()) {
-          face_rule.minus_nodal = minus;
-        } else if (minus) {
-          const auto plus =
-              nodal_face_reference(group_index, connection.neighbor_face, plus_permutation);
-          if (plus) {
-            face_rule.minus_nodal = minus;
-            face_rule.plus_nodal = plus;
-          }
-        }
-      }
+      if (group_index != neighbor_group) continue;
+      set_nodal_face_rules(face_rule, group_index, face_index, connection.neighbor_face,
+                           minus_permutation, plus_permutation);
     }
   }
 
  private:
+  void set_nodal_face_rules(Integration::FaceRule& face_rule, std::size_t group_index,
+                            std::size_t face_index, std::size_t neighbor_face,
+                            const FacePermutation& minus_permutation,
+                            const FacePermutation& plus_permutation) {
+    const auto minus = nodal_face_reference(group_index, face_index, minus_permutation);
+    if (face_rule.is_boundary()) {
+      face_rule.minus_nodal = minus;
+      return;
+    }
+    if (!minus) return;
+
+    const auto plus = nodal_face_reference(group_index, neighbor_face, plus_permutation);
+    if (!plus) return;
+    face_rule.minus_nodal = minus;
+    face_rule.plus_nodal = plus;
+  }
+
   std::shared_ptr<const ReferenceFaceRule> face_reference(std::size_t group_index,
                                                           std::size_t face_index, unsigned order,
                                                           const FacePermutation& permutation) {
