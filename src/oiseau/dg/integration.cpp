@@ -403,7 +403,8 @@ class FaceRuleBuilder {
         neighbor_group = neighbor.group_index;
         quadrature_order = std::max(quadrature_order, m_groups[neighbor_group].order);
         const auto permutation = face_permutation(connection.vertex_permutation, corners);
-        // Both directions use one 3D face orientation, even for nonsymmetric cubature.
+        // Use the lower-indexed cell's face ordering in 3D so both cells sample the same
+        // points in the same order, even for nonsymmetric cubature.
         if (geometry.dimension == 3 && connection.neighbor_cell < cell_index) {
           minus_permutation = inverse_face_permutation(permutation, corners);
         } else {
