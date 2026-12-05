@@ -186,16 +186,16 @@ void dg(py::module_& m) {
              double wave_speed, BoundaryCallback boundary) {
             LinearDG2D::BoundaryState ghost_state;
             if (boundary) {
-              ghost_state = [boundary = std::move(boundary)](std::span<const double> interior,
+              ghost_state = [boundary = std::move(boundary)](std::span<const double> interior_trace,
                                                              const LinearDG2D::Normal& normal,
-                                                             std::span<double> exterior) {
-                const auto values =
-                    boundary(std::vector<double>(interior.begin(), interior.end()), normal);
-                if (values.size() != exterior.size()) {
+                                                             std::span<double> exterior_trace) {
+                const auto values = boundary(
+                    std::vector<double>(interior_trace.begin(), interior_trace.end()), normal);
+                if (values.size() != exterior_trace.size()) {
                   throw std::invalid_argument(
                       "Boundary state must return one value for every equation field");
                 }
-                std::ranges::copy(values, exterior.begin());
+                std::ranges::copy(values, exterior_trace.begin());
               };
             }
             new (self) LinearDG2D(

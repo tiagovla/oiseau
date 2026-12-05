@@ -15,8 +15,8 @@ from oiseau.dg import EquationSystem, Field, LinearDG2D, Space, dt, dx, dy, run_
 from oiseau.mesh import CellKind, Mesh
 
 
-def pec_wall(interior, _normal):
-    ez, hx, hy = interior
+def pec_wall(interior_trace, _normal):
+    ez, hx, hy = interior_trace
     return [-ez, hx, hy]
 
 

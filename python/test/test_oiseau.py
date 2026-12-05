@@ -11,7 +11,7 @@ from oiseau.dg import EquationSystem, Field, LinearDG2D, Space, dt, dx, run_rk4
 from oiseau.mesh import CellKind, Mesh
 
 
-@pytest.mark.parametrize("boundary_state", [None, lambda interior, normal: interior])
+@pytest.mark.parametrize("boundary_state", [None, lambda interior_trace, normal: interior_trace])
 def test_linear_advection_preserves_a_constant_state(boundary_state):
     mesh = Mesh([(0, 0), (1, 0), (0, 1)], [[0, 1, 2]], [CellKind.Triangle])
     space = Space(mesh, order=1)
