@@ -72,6 +72,8 @@ class LinearDG {
   };
 
   /// Supply exactly one of numerical_flux or flux_into.
+  /// The Policies overloads default to nodal sampling with quadrature fallback.
+  /// The wave-speed and numerical-flux overloads default to quadrature on every face.
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            Policies policies);
   LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, Policies policies);
