@@ -126,11 +126,11 @@ struct LinearDG<Dimension>::Impl {
       matrix.assign(fields.size(), std::vector<double>(fields.size(), 0.0));
     }
     constexpr std::array directions = {Derivative::X, Derivative::Y, Derivative::Z};
-    for (std::size_t direction = 0; direction < Dimension; ++direction) {
+    for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
       for (std::size_t equation = 0; equation < fields.size(); ++equation) {
         for (std::size_t field = 0; field < fields.size(); ++field) {
-          flux_matrices[direction][equation][field] =
-              equations.flux_coefficient(fields[equation], directions[direction], fields[field]);
+          flux_matrices[physical_axis][equation][field] = equations.flux_coefficient(
+              fields[equation], directions[physical_axis], fields[field]);
         }
       }
     }
@@ -140,9 +140,9 @@ struct LinearDG<Dimension>::Impl {
     face.normal_flux_matrix.resize(fields * fields);
     for (std::size_t equation = 0; equation < fields; ++equation) {
       for (std::size_t field = 0; field < fields; ++field) {
-        for (std::size_t direction = 0; direction < Dimension; ++direction) {
+        for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
           face.normal_flux_matrix[equation * fields + field] +=
-              face.normal[direction] * flux_matrices[direction][equation][field];
+              face.normal[physical_axis] * flux_matrices[physical_axis][equation][field];
         }
       }
     }

@@ -123,14 +123,14 @@ Point physical_vertex(const mesh::Geometry& geometry, std::size_t vertex, std::s
   }
 
   Point point = xt::zeros<double>({dimension});
-  for (std::size_t coordinate = 0; coordinate < dimension; ++coordinate) {
-    point(coordinate) = coordinates[vertex * geometry.dim() + coordinate];
-    if (!std::isfinite(point(coordinate))) {
+  for (std::size_t physical_axis = 0; physical_axis < dimension; ++physical_axis) {
+    point(physical_axis) = coordinates[vertex * geometry.dim() + physical_axis];
+    if (!std::isfinite(point(physical_axis))) {
       throw std::invalid_argument("Mesh coordinates must be finite");
     }
   }
-  for (std::size_t coordinate = dimension; coordinate < geometry.dim(); ++coordinate) {
-    const auto value = coordinates[vertex * geometry.dim() + coordinate];
+  for (std::size_t physical_axis = dimension; physical_axis < geometry.dim(); ++physical_axis) {
+    const auto value = coordinates[vertex * geometry.dim() + physical_axis];
     if (!std::isfinite(value)) throw std::invalid_argument("Mesh coordinates must be finite");
     if (value != 0.0) {
       throw std::invalid_argument("Geometry supports coordinates in the mesh dimensions only");
@@ -270,9 +270,9 @@ ReferenceCellGeometry make_reference_geometry(mesh::CellType cell_type, std::siz
   reference_points.reserve(vertex_count);
   for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
     Point point = xt::zeros<double>({dimension});
-    for (std::size_t coordinate = 0; coordinate < dimension; ++coordinate) {
-      point(coordinate) =
-          dimension == 1 ? reference_nodes(vertex) : reference_nodes(vertex, coordinate);
+    for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
+      point(reference_axis) =
+          dimension == 1 ? reference_nodes(vertex) : reference_nodes(vertex, reference_axis);
     }
     reference_points.push_back(std::move(point));
   }

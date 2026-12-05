@@ -491,9 +491,9 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_aligns_high_order
   ASSERT_EQ(first.minus_nodal->nodes.size(), 21);
   ASSERT_EQ(first.plus_nodal->nodes.size(), 21);
   for (std::size_t q = 0; q < 21; ++q) {
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-      EXPECT_NEAR(nodes(0, first.minus_nodal->nodes[q], axis),
-                  nodes(1, first.plus_nodal->nodes[q], axis), 1e-12);
+    for (std::size_t physical_axis = 0; physical_axis < 3; ++physical_axis) {
+      EXPECT_NEAR(nodes(0, first.minus_nodal->nodes[q], physical_axis),
+                  nodes(1, first.plus_nodal->nodes[q], physical_axis), 1e-12);
     }
   }
 }

@@ -105,9 +105,9 @@ std::vector<Point> reference_vertex_coordinates(mesh::CellType type,
       throw std::logic_error("Reference vertex is missing from mesh connectivity");
     }
     const auto mesh_vertex = static_cast<std::size_t>(position - mesh_vertices.begin());
-    for (std::size_t d = 0; d < dimension; ++d) {
-      output[mesh_vertex][d] =
-          dimension == 1 ? nodes(reference_vertex) : nodes(reference_vertex, d);
+    for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
+      output[mesh_vertex][reference_axis] =
+          dimension == 1 ? nodes(reference_vertex) : nodes(reference_vertex, reference_axis);
     }
   }
   return output;
@@ -169,8 +169,8 @@ Matrix face_points(std::span<const Point> cell_vertices, std::span<const int> fa
     const auto weights = corner_weights(face_vertices.size(), face_nodes, q);
     for (std::size_t corner = 0; corner < face_vertices.size(); ++corner) {
       const auto& vertex = cell_vertices[face_vertices[permutation[corner]]];
-      for (std::size_t d = 0; d < dimension; ++d) {
-        points(q, d) += weights[corner] * vertex[d];
+      for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
+        points(q, reference_axis) += weights[corner] * vertex[reference_axis];
       }
     }
   }
@@ -316,14 +316,17 @@ std::vector<double> project_face_coordinates(const ReferenceOperators& reference
   std::vector<double> coordinates;
   for (std::size_t node = 0; node < volume_nodes.shape()[0]; ++node) {
     Point offset{};
-    for (std::size_t d = 0; d < dimension; ++d) offset[d] = volume_nodes(node, d) - origin[d];
+    for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
+      offset[reference_axis] = volume_nodes(node, reference_axis) - origin[reference_axis];
+    }
     const double ap = dot(edge_u, offset);
     const double bp = dot(edge_v, offset);
     const double u = (bb * ap - ab * bp) / gram_determinant;
     const double v = (aa * bp - ab * ap) / gram_determinant;
     Point residual{};
-    for (std::size_t d = 0; d < dimension; ++d) {
-      residual[d] = offset[d] - u * edge_u[d] - v * edge_v[d];
+    for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
+      residual[reference_axis] =
+          offset[reference_axis] - u * edge_u[reference_axis] - v * edge_v[reference_axis];
     }
     if (dot(residual, residual) > node_tolerance * node_tolerance) continue;
     coordinates.push_back(2.0 * u - 1.0);

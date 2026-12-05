@@ -44,8 +44,8 @@ inline void pec_wall_3d(std::span<const double> interior, const LinearDG3D::Norm
   // Keep the normal electric component and reflect the tangential components.
   const double normal_e =
       interior[0] * normal[0] + interior[1] * normal[1] + interior[2] * normal[2];
-  for (std::size_t axis = 0; axis < normal.size(); ++axis) {
-    exterior[axis] = 2.0 * normal_e * normal[axis] - interior[axis];
+  for (std::size_t physical_axis = 0; physical_axis < normal.size(); ++physical_axis) {
+    exterior[physical_axis] = 2.0 * normal_e * normal[physical_axis] - interior[physical_axis];
   }
 }
 
