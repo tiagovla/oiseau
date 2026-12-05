@@ -56,20 +56,21 @@ mesh::Mesh make_mesh(std::size_t divisions) {
 }
 
 void pec_wall(std::span<const double>, const dg::solver::LinearDG2D::Normal&,
-              std::span<double> exterior) {
-  exterior[0] *= -1.0;
+              std::span<double> exterior_trace) {
+  exterior_trace[0] *= -1.0;
 }
 
-void tm_upwind_flux(std::span<const double> interior, std::span<const double> exterior,
+void tm_upwind_flux(std::span<const double> interior_trace, std::span<const double> exterior_trace,
                     const dg::solver::LinearDG2D::Normal& normal,
-                    std::span<const double> flux_minus, std::span<const double> flux_plus,
-                    std::span<double> flux) {
+                    std::span<const double> interior_normal_flux,
+                    std::span<const double> exterior_normal_flux, std::span<double> flux) {
   const auto [nx, ny] = normal;
-  const double jump_ez = exterior[0] - interior[0];
-  const double jump_ht = ny * (exterior[1] - interior[1]) - nx * (exterior[2] - interior[2]);
-  flux[0] = 0.5 * (flux_minus[0] + flux_plus[0] - jump_ez);
-  flux[1] = 0.5 * (flux_minus[1] + flux_plus[1] - ny * jump_ht);
-  flux[2] = 0.5 * (flux_minus[2] + flux_plus[2] + nx * jump_ht);
+  const double jump_ez = exterior_trace[0] - interior_trace[0];
+  const double jump_ht =
+      ny * (exterior_trace[1] - interior_trace[1]) - nx * (exterior_trace[2] - interior_trace[2]);
+  flux[0] = 0.5 * (interior_normal_flux[0] + exterior_normal_flux[0] - jump_ez);
+  flux[1] = 0.5 * (interior_normal_flux[1] + exterior_normal_flux[1] - ny * jump_ht);
+  flux[2] = 0.5 * (interior_normal_flux[2] + exterior_normal_flux[2] + nx * jump_ht);
 }
 
 void BM_MaxwellCavity2D(benchmark::State& state) {
