@@ -304,23 +304,26 @@ std::vector<double> project_face_coordinates(const ReferenceOperators& reference
   // Project the volume nodes of one reference face onto its canonical coordinates.
   // Using volume nodes also covers tetrahedral faces whose nodal layout differs from RefTriangle.
   const auto& origin = reference.vertices[face.front()];
-  const auto first = difference(reference.vertices[face[1]], origin);
-  const auto second =
+  const auto edge_u = difference(reference.vertices[face[1]], origin);
+  const auto edge_v =
       dimension == 3 ? difference(reference.vertices[face.back()], origin) : Point{};
-  const double aa = dot(first, first), ab = dot(first, second);
-  const double bb = dimension == 3 ? dot(second, second) : 1.0;
-  const double determinant = aa * bb - ab * ab;
+  // Solve for coordinates along the face edges, which may be skewed.
+  const double aa = dot(edge_u, edge_u);
+  const double ab = dot(edge_u, edge_v);
+  const double bb = dimension == 3 ? dot(edge_v, edge_v) : 1.0;
+  const double gram_determinant = aa * bb - ab * ab;
   const auto& volume_nodes = reference.element->r();
   std::vector<double> coordinates;
   for (std::size_t node = 0; node < volume_nodes.shape()[0]; ++node) {
     Point offset{};
     for (std::size_t d = 0; d < dimension; ++d) offset[d] = volume_nodes(node, d) - origin[d];
-    const double ap = dot(first, offset), bp = dot(second, offset);
-    const double u = (bb * ap - ab * bp) / determinant;
-    const double v = (aa * bp - ab * ap) / determinant;
+    const double ap = dot(edge_u, offset);
+    const double bp = dot(edge_v, offset);
+    const double u = (bb * ap - ab * bp) / gram_determinant;
+    const double v = (aa * bp - ab * ap) / gram_determinant;
     Point residual{};
     for (std::size_t d = 0; d < dimension; ++d) {
-      residual[d] = offset[d] - u * first[d] - v * second[d];
+      residual[d] = offset[d] - u * edge_u[d] - v * edge_v[d];
     }
     if (dot(residual, residual) > node_tolerance * node_tolerance) continue;
     coordinates.push_back(2.0 * u - 1.0);
