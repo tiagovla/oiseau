@@ -20,5 +20,11 @@ endmacro()
 add_benchmark(oiseau_benchmark_oiseau benchmark_oiseau.cpp)
 add_benchmark(oiseau_benchmark_xtensor benchmark_xtensor.cpp)
 add_benchmark(oiseau_benchmark_dot_layout benchmark_dot_layout.cpp)
-add_benchmark(oiseau_benchmark_maxwell_cavity_2d benchmark_maxwell_cavity_2d.cpp)
-add_benchmark(oiseau_benchmark_maxwell_cavity_l2_convergence benchmark_maxwell_cavity_l2_convergence.cpp)
+add_benchmark(
+    oiseau_benchmark_maxwell_cavity_2d
+    benchmark_maxwell_cavity_2d.cpp
+)
+add_benchmark(
+    oiseau_benchmark_maxwell_cavity_l2_convergence
+    benchmark_maxwell_cavity_l2_convergence.cpp
+)
