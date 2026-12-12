@@ -57,8 +57,16 @@ oiseau::mesh::Mesh gmsh_read_from_stream(std::istream& f_handler) {
   std::vector<std::vector<std::size_t>> conn;
   std::vector<oiseau::mesh::CellType> cell_types;
 
+  std::unordered_map<std::size_t, std::size_t> node_indices;
+  node_indices.reserve(file.nodes_section.num_nodes);
   x.reserve(file.nodes_section.num_nodes * 3);
-  for (auto& block : file.nodes_section.blocks) {
+  for (const auto& block : file.nodes_section.blocks) {
+    for (const auto tag : block.node_tags) {
+      const bool inserted = node_indices.emplace(tag, node_indices.size()).second;
+      if (!inserted) {
+        throw std::runtime_error("Duplicate Gmsh node tag: " + std::to_string(tag));
+      }
+    }
     x.insert(x.end(), block.node_coords.begin(), block.node_coords.end());
   }
 
@@ -71,7 +79,12 @@ oiseau::mesh::Mesh gmsh_read_from_stream(std::istream& f_handler) {
       std::vector<std::size_t> tmp;
       tmp.reserve(elem_size - 1);
       for (std::size_t j = 1; j < elem_size; ++j) {
-        tmp.emplace_back(block.data[i * elem_size + j] - 1);
+        const auto tag = block.data[i * elem_size + j];
+        const auto node = node_indices.find(tag);
+        if (node == node_indices.end()) {
+          throw std::runtime_error("Unknown Gmsh node tag: " + std::to_string(tag));
+        }
+        tmp.push_back(node->second);
       }
       cell_types.emplace_back(detail::gmsh_celltype_to_oiseau_celltype(block.element_type));
       conn.emplace_back(std::move(tmp));

@@ -18,6 +18,77 @@
 namespace oiseau {
 namespace {
 
+std::string triangle_mesh(const std::string& vertices, const std::string& nodes) {
+  return "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n" + nodes +
+         "\n$EndNodes\n$Elements\n1 1 1 1\n2 1 2 1\n1 " + vertices + "\n$EndElements";
+}
+
+void expect_unit_right_triangle(const std::string& input) {
+  auto mesh = io::gmsh_read_from_string(input);
+  const auto cells = mesh.topology().conn();
+  ASSERT_EQ(cells.size(), 1u);
+  const auto& vertices = cells.front();
+  ASSERT_EQ(vertices.size(), 3u);
+  for (const auto vertex : vertices) {
+    ASSERT_LT(vertex, mesh.geometry().x().size() / mesh.geometry().dim());
+  }
+  const auto a = mesh.geometry().x_at(vertices[0]);
+  const auto b = mesh.geometry().x_at(vertices[1]);
+  const auto c = mesh.geometry().x_at(vertices[2]);
+  EXPECT_EQ(a[0], 0.0);
+  EXPECT_EQ(a[1], 0.0);
+  EXPECT_EQ(b[0], 1.0);
+  EXPECT_EQ(b[1], 0.0);
+  EXPECT_EQ(c[0], 0.0);
+  EXPECT_EQ(c[1], 1.0);
+  const double twice_area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  EXPECT_EQ(0.5 * twice_area, 0.5);
+}
+
+TEST(test_io, gmsh_resolves_reordered_node_tags) {
+  expect_unit_right_triangle(triangle_mesh("1 2 3", R"(1 4 1 4
+2 1 0 4
+4 1 2 3
+0 2 0
+0 0 0
+1 0 0
+0 1 0)"));
+}
+
+TEST(test_io, gmsh_resolves_sparse_node_tags_across_blocks) {
+  expect_unit_right_triangle(triangle_mesh("10 900 30", R"(2 3 10 900
+0 1 0 1
+900
+1 0 0
+2 1 0 2
+30 10
+0 1 0
+0 0 0)"));
+}
+
+TEST(test_io, gmsh_rejects_duplicate_node_tags_across_blocks) {
+  const auto input = triangle_mesh("1 2 3", R"(2 4 1 3
+0 1 0 1
+2
+1 0 0
+2 1 0 3
+1 2 3
+0 0 0
+0 2 0
+0 1 0)");
+  EXPECT_THROW(io::gmsh_read_from_string(input), std::runtime_error);
+}
+
+TEST(test_io, gmsh_rejects_missing_node_tags) {
+  const auto input = triangle_mesh("1 2 3", R"(1 3 1 4
+2 1 0 3
+1 4 3
+0 0 0
+1 0 0
+0 1 0)");
+  EXPECT_THROW(io::gmsh_read_from_string(input), std::runtime_error);
+}
+
 TEST(test_io, gmsh_read_from_string_3d_tetra_block) {
   // Unit cube split into five tetrahedra. Labels are 1-based Gmsh node tags.
   // Front: y = 0; back: y = 1; bottom: z = 0; top: z = 1.
