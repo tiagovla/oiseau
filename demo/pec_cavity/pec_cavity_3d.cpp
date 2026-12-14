@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
       dt(hz) == dy(ex) - dx(ey),
   });  // clang-format on
   using Solver = solver::LinearDG3D;
-  const Solver cavity(mesh, space, equations,
+  const Solver cavity(space, equations,
                       Solver::Policies{
                           .flux = Solver::rusanov([](const auto&) { return 1.0; }),
                           .boundary_state = pec_cavity::pec_wall_3d,

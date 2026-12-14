@@ -37,11 +37,11 @@ inline double cell_energy(const oiseau::dg::solver::State& state, std::size_t ce
   return 0.5 * energy;
 }
 
-inline int check_solution(oiseau::mesh::Mesh& mesh, const oiseau::dg::Space& space,
-                          double (*gaussian)(double), const oiseau::dg::solver::State& initial,
+inline int check_solution(const oiseau::dg::Space& space, double (*gaussian)(double),
+                          const oiseau::dg::solver::State& initial,
                           const oiseau::dg::solver::State& state) {
-  const auto mass = Integration(mesh, space).cell(0).mass();
-  const auto& glass_cells = mesh.region("glass").cells();
+  const auto mass = Integration(space).cell(0).mass();
+  const auto& glass_cells = space.mesh().region("glass").cells();
   const auto& group = space.element_groups().front();
   const auto& u = state.groups.front();
   double incident = 0.0, reflected = 0.0, transmitted = 0.0;

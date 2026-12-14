@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
   const Field ez{"Ez"}, hy{"Hy"};
   const EquationSystem equations({ez, hy}, {dt(ez) == dx(hy), dt(hy) == dx(ez)});
   using Solver = solver::LinearDG1D;
-  const Solver cavity(mesh, space, equations,
+  const Solver cavity(space, equations,
                       Solver::Policies{
                           .flux = Solver::rusanov([](const auto&) { return 1.0; }),
                           .boundary_state = pec_cavity::pec_wall_1d,

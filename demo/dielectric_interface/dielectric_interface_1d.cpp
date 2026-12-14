@@ -23,7 +23,7 @@ int main() {
   using namespace dielectric_interface;
   using Solver = solver::LinearDG1D;
 
-  auto mesh = interface_mesh(100);
+  const auto mesh = interface_mesh(100);
   const Space space(mesh, 4);
   const Field ey{"Ey"}, hz{"Hz"};
   const Parameter eps{"epsilon"}, mu{"mu"};
@@ -47,7 +47,7 @@ int main() {
         (zp * face.interior_flux(Hz) + zm * face.exterior_flux(Hz) - zm * zp * face.jump(Hz)) /
         (zm + zp);
   };
-  const Solver simulation(mesh, space, problem, {.flux = upwind});
+  const Solver simulation(space, problem, {.flux = upwind});
 
   // A right-going wave in normalized vacuum has H = E.
   const auto pulse = [](double x) { return gaussian(x - 0.5); };
@@ -58,5 +58,5 @@ int main() {
   oiseau::time::LSRK54 integrator;
   oiseau::time::run(integrator, simulation, state, 0.0, 1.0 / steps, steps);
 
-  return check_solution(mesh, space, gaussian, initial, state);
+  return check_solution(space, gaussian, initial, state);
 }

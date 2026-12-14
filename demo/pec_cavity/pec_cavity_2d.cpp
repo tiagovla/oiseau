@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
       dt(hy) == dx(ez),
   });  // clang-format on
   using Solver = solver::LinearDG2D;
-  const Solver cavity(mesh, space, equations,
+  const Solver cavity(space, equations,
                       Solver::Policies{
                           .flux = pec_cavity::tm_upwind_flux,
                           .boundary_state = pec_cavity::pec_wall_tm,
