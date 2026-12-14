@@ -281,6 +281,29 @@ TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orde
   }
 }
 
+TEST(test_linear_dg, nested_rhs_keeps_the_outer_flux_and_volume_buffers_intact) {
+  auto mesh = interval_mesh();
+  using DG = dg::solver::LinearDG1D;
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  const DG* active_solver = nullptr;
+  const auto flux = [&](auto, auto, const auto&, auto physical, auto, auto output) {
+    output[0] = physical[0];
+    if (const auto* nested = std::exchange(active_solver, nullptr)) {
+      const auto outer_flux = output[0];
+      const auto inner = nested->rhs(nested->zero_state());
+      for (const auto value : inner.groups.front()) EXPECT_EQ(value, 0.0);
+      EXPECT_EQ(output[0], outer_flux);
+    }
+  };
+  const DG solver(mesh, {1}, equations, DG::Policies{.flux_into = flux});
+  const auto state = solver.initial_state(u, [](double x) { return x + 1.0; });
+  active_solver = &solver;
+  const auto outer = solver.rhs(state);
+  EXPECT_EQ(active_solver, nullptr);
+  for (const auto value : outer.groups.front()) EXPECT_NEAR(value, -1.0, 1e-12);
+}
+
 TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
   constexpr unsigned order = 2;
   constexpr double final_time = 0.125;

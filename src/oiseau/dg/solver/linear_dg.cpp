@@ -174,36 +174,58 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  // Keep callbacks in mesh order. Only interleaved groups need simultaneous buffers.
+  class Workspace {
+   public:
+    Workspace(std::span<const GroupOperators> groups, std::size_t fields)
+        : scratch(fields), m_groups(groups), m_fields(fields), m_buffers(groups.size()) {}
+
+    PackedCell packed_cell(const Integration::CellRule& cell, std::size_t group_cell_count) {
+      const auto& group = m_groups[cell.group_index];
+      auto& buffer = m_buffers[cell.group_index];
+      if (!buffer) {
+        // Unused nodal columns on quadrature faces must contribute zero.
+        buffer.emplace(xt::zeros<double>({group_cell_count * m_fields, group.stride()}));
+      }
+      return group.packed_cell(*buffer, cell.group_cell_index, m_fields);
+    }
+
+    void apply_group(std::size_t index, Integration::Matrix& derivative) {
+      auto& buffer = m_buffers[index];
+      m_groups[index].apply(*buffer, derivative);
+      buffer.reset();
+    }
+
+    FaceScratch scratch;
+
+   private:
+    std::span<const GroupOperators> m_groups;
+    std::size_t m_fields;
+    std::vector<std::optional<Integration::Matrix>> m_buffers;
+  };
+
   // Assemble the time derivative from volume and face contributions without advancing time.
   State rhs(const State& state) const {
     layout.validate(state);
     auto output = layout.zero_state();
     const auto fields = equations.fields().size();
-    FaceScratch scratch(fields);
-    // Keep callbacks in mesh order. Only interleaved groups need simultaneous buffers.
-    std::vector<std::optional<Integration::Matrix>> buffers(group_operators.size());
+    Workspace workspace(group_operators, fields);
 
     for (const auto [cell_index, cell] : std::views::enumerate(integration.cells())) {
       if (!cell.has_group()) continue;
+
+      auto& group_derivative = output.groups[cell.group_index];
+      const auto group_cell_count = group_derivative.shape()[0];
       const auto values = StateLayout::nodal_values(state, cell, fields);
-      auto& derivative = output.groups[cell.group_index];
-      const auto group_cell_count = derivative.shape()[0];
-      const auto& group = group_operators[cell.group_index];
-      auto& buffer = buffers[cell.group_index];
-      if (!buffer) {
-        // Unused nodal columns on quadrature faces must contribute zero.
-        buffer.emplace(xt::zeros<double>({group_cell_count * fields, group.stride()}));
-      }
-      const auto packed = group.packed_cell(*buffer, cell.group_cell_index, fields);
-      const auto cell_derivative = StateLayout::cell_derivative(output, cell, fields);
+      const auto derivative = StateLayout::cell_derivative(output, cell, fields);
+      const auto packed = workspace.packed_cell(cell, group_cell_count);
 
       pack_volume_flux(cell, values, fields, packed);
-      assemble_faces(cell_index, cell, state, values, cell_derivative, packed, scratch);
+      assemble_faces(cell_index, cell, state, values, derivative, packed, workspace.scratch);
 
       const bool group_complete = cell.group_cell_index + 1 == group_cell_count;
       if (group_complete) {
-        group.apply(*buffer, derivative);
-        buffer.reset();
+        workspace.apply_group(cell.group_index, group_derivative);
       }
     }
     return output;
