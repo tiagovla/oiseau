@@ -299,6 +299,13 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
   }
   EXPECT_NE(quadrature_traces, nodal_traces);
   EXPECT_EQ(boundary_traces, nodal_traces);
+  for (auto mode : {dg::solver::FaceIntegration::Quadrature, dg::solver::FaceIntegration::Nodal}) {
+    boundary_traces.clear();
+    const LinearDG2D explicit_solver(space, equations, flux, boundary, mode);
+    explicit_solver.rhs(state);
+    EXPECT_EQ(boundary_traces,
+              mode == dg::solver::FaceIntegration::Nodal ? nodal_traces : quadrature_traces);
+  }
   for (std::size_t group = 0; group < actual.groups.size(); ++group) {
     for (std::size_t i = 0; i < actual.groups[group].size(); ++i) {
       EXPECT_NEAR(actual.groups[group].data()[i], expected.groups[group].data()[i], 1e-10);
