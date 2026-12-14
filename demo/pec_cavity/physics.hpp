@@ -28,17 +28,14 @@ inline void pec_wall_tm(std::span<const double>, const LinearDG2D::Normal&,
   exterior_trace[0] *= -1.0;
 }
 
-inline void tm_upwind_flux(std::span<const double> interior_trace,
-                           std::span<const double> exterior_trace, const LinearDG2D::Normal& normal,
-                           std::span<const double> interior_normal_flux,
-                           std::span<const double> exterior_normal_flux, std::span<double> flux) {
-  const auto [nx, ny] = normal;
-  const double jump_ez = exterior_trace[0] - interior_trace[0];
-  const double jump_ht =
-      ny * (exterior_trace[1] - interior_trace[1]) - nx * (exterior_trace[2] - interior_trace[2]);
-  flux[0] = 0.5 * (interior_normal_flux[0] + exterior_normal_flux[0] - jump_ez);
-  flux[1] = 0.5 * (interior_normal_flux[1] + exterior_normal_flux[1] - ny * jump_ht);
-  flux[2] = 0.5 * (interior_normal_flux[2] + exterior_normal_flux[2] + nx * jump_ht);
+inline void tm_upwind_flux(const LinearDG2D::FaceSample& face, std::span<double> flux) {
+  enum Component : std::size_t { Ez, Hx, Hy };
+  const auto [nx, ny] = face.normal();
+  const double jump_ht = ny * face.jump(Hx) - nx * face.jump(Hy);
+
+  flux[Ez] = face.average_flux(Ez) - 0.5 * face.jump(Ez);
+  flux[Hx] = face.average_flux(Hx) - 0.5 * ny * jump_ht;
+  flux[Hy] = face.average_flux(Hy) + 0.5 * nx * jump_ht;
 }
 
 inline void pec_wall_3d(std::span<const double> interior_trace, const LinearDG3D::Normal& normal,

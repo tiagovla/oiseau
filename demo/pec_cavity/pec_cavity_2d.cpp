@@ -34,8 +34,8 @@ int main(int argc, char** argv) {
   using Solver = solver::LinearDG2D;
   const Solver cavity(mesh, space, equations,
                       Solver::Policies{
+                          .flux = pec_cavity::tm_upwind_flux,
                           .boundary_state = pec_cavity::pec_wall_tm,
-                          .flux_into = pec_cavity::tm_upwind_flux,
                       });
 
   const auto initial = cavity.initial_state(ez, [](double x, double y) {
