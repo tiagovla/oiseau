@@ -11,6 +11,8 @@
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/material.hpp"
+#include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/io/gmsh.hpp"
