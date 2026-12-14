@@ -60,17 +60,14 @@ void pec_wall(std::span<const double>, const dg::solver::LinearDG2D::Normal&,
   exterior_trace[0] *= -1.0;
 }
 
-void tm_upwind_flux(std::span<const double> interior_trace, std::span<const double> exterior_trace,
-                    const dg::solver::LinearDG2D::Normal& normal,
-                    std::span<const double> interior_normal_flux,
-                    std::span<const double> exterior_normal_flux, std::span<double> flux) {
-  const auto [nx, ny] = normal;
-  const double jump_ez = exterior_trace[0] - interior_trace[0];
-  const double jump_ht =
-      ny * (exterior_trace[1] - interior_trace[1]) - nx * (exterior_trace[2] - interior_trace[2]);
-  flux[0] = 0.5 * (interior_normal_flux[0] + exterior_normal_flux[0] - jump_ez);
-  flux[1] = 0.5 * (interior_normal_flux[1] + exterior_normal_flux[1] - ny * jump_ht);
-  flux[2] = 0.5 * (interior_normal_flux[2] + exterior_normal_flux[2] + nx * jump_ht);
+void tm_upwind_flux(const dg::solver::LinearDG2D::FaceSample& face, std::span<double> flux) {
+  enum Component : std::size_t { Ez, Hx, Hy };
+  const auto [nx, ny] = face.normal();
+  const double jump_ht = ny * face.jump(Hx) - nx * face.jump(Hy);
+
+  flux[Ez] = face.average_flux(Ez) - 0.5 * face.jump(Ez);
+  flux[Hx] = face.average_flux(Hx) - 0.5 * ny * jump_ht;
+  flux[Hy] = face.average_flux(Hy) + 0.5 * nx * jump_ht;
 }
 
 void BM_MaxwellCavity2D(benchmark::State& state) {
@@ -89,7 +86,7 @@ void BM_MaxwellCavity2D(benchmark::State& state) {
       {dg::dt(ez) == dg::dx(hy) - dg::dy(hx), dg::dt(hx) == -dg::dy(ez), dg::dt(hy) == dg::dx(ez)});
   using Solver = dg::solver::LinearDG2D;
   const Solver solver(grid, space, equations,
-                      Solver::Policies{.boundary_state = pec_wall, .flux_into = tm_upwind_flux});
+                      Solver::Policies{.flux = tm_upwind_flux, .boundary_state = pec_wall});
   const auto initial = solver.initial_state(ez, [](double x, double y) {
     return std::sin(std::numbers::pi * x / 2.0) * std::sin(std::numbers::pi * y);
   });
