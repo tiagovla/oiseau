@@ -34,6 +34,11 @@ endif()
 # Build Options
 # ------------------------------------------------------------------------------
 
+option(
+    OISEAU_SANITIZERS
+    "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
+    OFF
+)
 option(OISEAU_BUILD_DEMO "Build demo applications" ON)
 option(OISEAU_BUILD_TEST "Build unit tests" ON)
 option(OISEAU_BUILD_DOCS "Build documentation" OFF)
@@ -152,6 +157,20 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 # ------------------------------------------------------------------------------
 # Optional Subdirectories
 # ------------------------------------------------------------------------------
+if(OISEAU_SANITIZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        message(FATAL_ERROR "OISEAU_SANITIZERS requires GCC or Clang")
+    endif()
+    target_compile_options(
+        oiseau
+        PUBLIC
+            -fsanitize=address,undefined
+            -fno-sanitize-recover=all
+            -fno-omit-frame-pointer
+    )
+    target_link_options(oiseau PUBLIC -fsanitize=address,undefined)
+endif()
+
 if(OISEAU_BUILD_COVERAGE)
     include(Coverage)
 endif()
