@@ -130,6 +130,17 @@ TEST(test_time_integrator, rk4_solves_autonomous_equation) {
   EXPECT_NEAR(state.value, std::exp(1.0), 3e-6);
 }
 
+TEST(test_time_integrator, rk4_has_fourth_order_convergence) {
+  GrowthSystem system;
+  time::RK4 integrator;
+  const auto error = [&](std::size_t steps) {
+    ScalarState state{1.};
+    time::run(integrator, system, state, 0., 1. / static_cast<double>(steps), steps);
+    return std::abs(state.value - std::exp(1.));
+  };
+  EXPECT_NEAR(std::log2(error(32) / error(64)), 4., 0.05);
+}
+
 TEST(test_time_integrator, rk4_passes_stage_times_to_rhs) {
   TimeDependentSystem system;
   ScalarState state;

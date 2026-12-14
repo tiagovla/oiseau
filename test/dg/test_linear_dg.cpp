@@ -471,6 +471,14 @@ TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orde
   const auto zero = nodal.zero_state();
   nodal.rhs(zero, output, moved);
   EXPECT_EQ(output.groups, nodal.rhs(zero).groups);
+
+  auto reference = state;
+  time::rk4_step(
+      reference, 0., 0.01, [&](double, const auto& stage) { return nodal.rhs(stage); },
+      dg::solver::add_scaled);
+  auto advanced = state;
+  time::RK4::step(nodal, advanced, 0., 0.01);
+  EXPECT_EQ(advanced.groups, reference.groups);
   const auto expected = quadrature.rhs(state);
   const auto actual = nodal.rhs(state);
   for (std::size_t g = 0; g < actual.groups.size(); ++g) {
