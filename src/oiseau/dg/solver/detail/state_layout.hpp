@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <utility>
 #include <xtensor/containers/xarray.hpp>
+#include <xtensor/core/xtensor_forward.hpp>
 #include <xtensor/generators/xbuilder.hpp>
 
 #include "oiseau/dg/equation.hpp"
@@ -99,7 +100,8 @@ class StateLayout {
                                   std::size_t fields) {
     const auto& group = state.groups[cell.group_index];
     const auto node_count = group.shape()[1];
-    return {group.data() + cell.group_cell_index * node_count * fields, node_count};
+    return {.data = group.data() + cell.group_cell_index * node_count * fields,
+            .node_count = node_count};
   }
 
  private:
