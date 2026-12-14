@@ -172,6 +172,51 @@ TEST(test_linear_dg, differentiates_a_linear_field_across_rotated_3d_cells) {
   }
 }
 
+TEST(test_linear_dg, batches_coupled_fields_across_a_rotated_tetrahedral_interface) {
+  const auto tetrahedron = mesh::get_cell_type(mesh::CellKind::Tetrahedron);
+  mesh::Mesh mesh{mesh::Topology({{0, 1, 2, 3}, {2, 0, 1, 4}}, {tetrahedron, tetrahedron}),
+                  mesh::Geometry({0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1}, 3)};
+  const dg::Space space(mesh, 2);
+  const dg::Field u{"u"}, v{"v"};
+  const dg::EquationSystem equations({u, v}, {dg::dt(u) == -dg::dz(v), dg::dt(v) == -dg::dz(u)});
+  const auto speed = [](const auto&) { return 1.0; };
+  const dg::solver::LinearDG3D quadrature(mesh, space, equations, speed);
+  const dg::solver::LinearDG3D nodal(mesh, space, equations, speed, {},
+                                     dg::solver::FaceIntegration::Nodal);
+  auto state = nodal.initial_state(u, [](double x, double y, double z) { return x + 2 * y + z; });
+  nodal.set_initial_condition(state, v, [](double x, double, double z) { return x - 3 * z; });
+  // A nonuniform jump makes the order of the shared face samples observable.
+  xt::view(state.groups[0], 1, xt::all(), 0) *= 2.0;
+  const auto expected = quadrature.rhs(state);
+  const auto actual = nodal.rhs(state);
+  for (std::size_t i = 0; i < actual.groups[0].size(); ++i) {
+    EXPECT_NEAR(actual.groups[0].data()[i], expected.groups[0].data()[i], 1e-11);
+  }
+}
+
+TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orders) {
+  const auto interval = mesh::get_cell_type(mesh::CellKind::Interval);
+  mesh::Mesh mesh{mesh::Topology({{0, 1}, {1, 2}, {2, 3}}, {interval, interval, interval}),
+                  mesh::Geometry({0, 1, 2, 3}, 1)};
+  const dg::Space space(mesh, {1, 2, 1});
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  const auto flux = [](auto, auto, const auto&, auto interior_flux, auto) {
+    return std::vector{interior_flux[0] + 1.0};
+  };
+  const dg::solver::LinearDG1D quadrature(mesh, space, equations, flux);
+  const dg::solver::LinearDG1D nodal(mesh, space, equations, flux, {},
+                                     dg::solver::FaceIntegration::Nodal);
+  const auto state = nodal.initial_state(u, [](double x) { return x * x; });
+  const auto expected = quadrature.rhs(state);
+  const auto actual = nodal.rhs(state);
+  for (std::size_t g = 0; g < actual.groups.size(); ++g) {
+    for (std::size_t i = 0; i < actual.groups[g].size(); ++i) {
+      EXPECT_NEAR(actual.groups[g].data()[i], expected.groups[g].data()[i], 1e-11);
+    }
+  }
+}
+
 TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
   constexpr unsigned order = 2;
   constexpr double final_time = 0.125;
