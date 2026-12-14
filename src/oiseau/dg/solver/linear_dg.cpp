@@ -116,8 +116,9 @@ struct LinearDG<Dimension>::Impl {
                                                 const Normal& normal,
                                                 std::vector<double>& trace) const {
     if (nodal) return nodal_trace(neighbor, nodal->nodes[sample], interior.size());
-    if (!face.is_boundary())
+    if (!face.is_boundary()) {
       return interpolate_trace(trace, face.exterior->trace, sample, neighbor);
+    }
     if (!policies.boundary_state) return interior;
 
     std::ranges::copy(interior, trace.begin());
