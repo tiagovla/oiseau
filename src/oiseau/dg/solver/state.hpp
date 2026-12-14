@@ -7,7 +7,9 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <ranges>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 #include <xtensor/containers/xarray.hpp>
@@ -53,10 +55,44 @@ struct State {
   auto cells() const&& = delete;
 };
 
+namespace detail {
+// Arithmetic also accepts lower-rank arrays used by standalone time integrators.
+inline void validate_storage(const xt::xarray<double>& values) {
+  const auto& shape = values.shape();
+  const auto& strides = values.strides();
+  if (strides.size() != shape.size()) throw std::invalid_argument("Invalid state strides");
+  std::size_t size = 1;
+  for (std::size_t axis = shape.size(); axis > 0; --axis) {
+    const auto extent = shape[axis - 1];
+    if (extent > 1 && std::cmp_not_equal(strides[axis - 1], size)) {
+      throw std::invalid_argument("State arrays must use contiguous row-major storage");
+    }
+    if (extent && size > std::numeric_limits<std::size_t>::max() / extent) {
+      throw std::invalid_argument("State shape overflows storage size");
+    }
+    size *= extent;
+  }
+  if (size != values.storage().size()) throw std::invalid_argument("Invalid state storage size");
+}
+
+inline void validate_compatible(const State& a, const State& b) {
+  if (a.groups.size() != b.groups.size()) throw std::invalid_argument("State group counts differ");
+  for (std::size_t i = 0; i < a.groups.size(); ++i) {
+    if (a.groups[i].shape() != b.groups[i].shape()) {
+      throw std::invalid_argument("State group shapes differ");
+    }
+    validate_storage(a.groups[i]);
+    if (&a != &b) validate_storage(b.groups[i]);
+  }
+}
+}  // namespace detail
+
+/// Throws std::invalid_argument before writing if group shapes or storage are incompatible.
 /// Updates target = target_scale * target + source_scale * source.
 /// Target and source may be the same state.
 inline void scale_add_in_place(State& target, double target_scale, const State& source,
                                double source_scale) {
+  detail::validate_compatible(target, source);
   for (std::size_t group = 0; group < target.groups.size(); ++group) {
     auto* values = target.groups[group].data();
     const auto* source_values = source.groups[group].data();
@@ -70,13 +106,7 @@ inline void scale_add_in_place(State& target, double target_scale, const State& 
 
 inline State add_scaled(const State& base, const State& increment, double scale) {
   auto result = base;
-  for (std::size_t group = 0; group < result.groups.size(); ++group) {
-    auto* values = result.groups[group].data();
-    const auto* differences = increment.groups[group].data();
-    for (std::size_t index = 0; index < result.groups[group].size(); ++index) {
-      values[index] += scale * differences[index];
-    }
-  }
+  scale_add_in_place(result, 1.0, increment, scale);
   return result;
 }
 

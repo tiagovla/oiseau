@@ -43,6 +43,33 @@ mesh::Mesh interval_mesh() {
           mesh::Geometry({0, 2}, 1)};
 }
 
+TEST(test_dg_state, arithmetic_validates_all_groups_before_writing) {
+  using Array = xt::xarray<double>;
+  using dg::solver::State;
+  State target{{Array(Array::shape_type{1, 2, 2}, 2.), Array(Array::shape_type{1, 2, 2}, 3.)}};
+  auto other = target;
+  const auto reject = [&] {
+    EXPECT_THROW(scale_add_in_place(target, 2., other, 1.), std::invalid_argument);
+    EXPECT_THROW(add_scaled(target, other, 1.), std::invalid_argument);
+    EXPECT_EQ(target.groups[0](0, 0, 0), 2.);
+  };
+  other.groups[1].reshape({2, 2});
+  reject();
+  other.groups[1].reshape({2, 1, 2});
+  reject();
+  other.groups[1] = Array(Array::storage_type(4, 0.), {1, 2, 2}, {0, 1, 2});
+  reject();
+  other.groups[1] = Array(Array::storage_type(2, 0.), {1, 2, 2}, {0, 2, 1});
+  reject();
+  other.groups.pop_back();
+  reject();
+  target.groups.emplace_back(Array::from_shape({0, 2, 2}));
+  scale_add_in_place(target, 2., target, -0.5);
+  EXPECT_EQ(target.groups[1](0, 1, 1), 4.5);
+  EXPECT_EQ(add_scaled(target, target, -1.).groups[0](0, 0, 0), 0.);
+  EXPECT_TRUE(add_scaled(State{}, State{}, 1.).groups.empty());
+}
+
 TEST(test_dg_state, visits_cell_views_in_group_order) {
   using Array = xt::xarray<double>;
   const dg::solver::State state{{Array(Array::shape_type{2, 2, 2}, 1.0),

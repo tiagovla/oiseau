@@ -51,7 +51,7 @@ class StateLayout {
         throw std::invalid_argument(
             "State arrays must have shape [group cells, group nodes, number of fields]");
       }
-      validate_state_strides(values);
+      validate_storage(values);
     }
   }
 
@@ -113,19 +113,6 @@ class StateLayout {
   }
 
  private:
-  // Check row-major strides for direct indexing. Singleton axes can have arbitrary strides.
-  static void validate_state_strides(const xt::xarray<double>& values) {
-    const auto& shape = values.shape();
-    const auto& strides = values.strides();
-    const auto wrong_field_stride = shape[2] > 1 && strides[2] != 1;
-    const auto wrong_node_stride = shape[1] > 1 && std::cmp_not_equal(strides[1], shape[2]);
-    const auto wrong_cell_stride =
-        shape[0] > 1 && std::cmp_not_equal(strides[0], shape[1] * shape[2]);
-    if (wrong_field_stride || wrong_node_stride || wrong_cell_stride) {
-      throw std::invalid_argument("State arrays must use contiguous row-major storage");
-    }
-  }
-
   // Pass the physical coordinates of one node to the dimension-specific callback.
   static double sample_initial_condition(const InitialCondition& value,
                                          const xt::xarray<double>& nodes, std::size_t cell,
