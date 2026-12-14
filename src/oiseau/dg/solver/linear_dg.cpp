@@ -12,6 +12,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -167,9 +168,7 @@ struct LinearDG<Dimension>::Impl {
     // Keep callbacks in mesh order. Only interleaved groups need simultaneous buffers.
     std::vector<std::optional<Integration::Matrix>> buffers(group_operators.size());
 
-    const auto cell_rules = integration.cells();
-    for (std::size_t cell_index = 0; cell_index < cell_rules.size(); ++cell_index) {
-      const auto& cell = cell_rules[cell_index];
+    for (const auto [cell_index, cell] : std::views::enumerate(integration.cells())) {
       if (!cell.has_group()) continue;
       const auto values = StateLayout::nodal_values(state, cell, fields);
       auto& derivative = output.groups[cell.group_index];
@@ -184,8 +183,7 @@ struct LinearDG<Dimension>::Impl {
       const auto cell_derivative = StateLayout::cell_derivative(output, cell, fields);
       pack_volume_flux(cell, values, fields, packed);
 
-      for (std::size_t face_index = 0; face_index < cell.faces.size(); ++face_index) {
-        const auto& face = cell.faces[face_index];
+      for (const auto [face_index, face] : std::views::enumerate(cell.faces)) {
         const auto& neighbor = face.is_boundary() ? cell : integration.cell(face.neighbor_cell);
         add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
                             StateLayout::nodal_values(state, neighbor, fields), cell_derivative,
