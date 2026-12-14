@@ -46,6 +46,21 @@ struct LinearDG<Dimension>::Impl {
     std::size_t node_count;
   };
 
+  // View of one cell's equation rows in the group's BLAS input matrix.
+  struct PackedCell {
+    double* data;
+    std::size_t stride;
+    std::size_t node_count;
+
+    double& volume(std::size_t equation, std::size_t axis, std::size_t node) const {
+      return data[equation * stride + axis * node_count + node];
+    }
+
+    double& face(std::size_t equation, std::size_t column) const {
+      return data[equation * stride + column];
+    }
+  };
+
   struct FaceScratch {
     // Allocate per-field buffers once for reuse across all face samples.
     explicit FaceScratch(std::size_t fields)
@@ -337,15 +352,14 @@ struct LinearDG<Dimension>::Impl {
 
   // Pack one row per cell and equation, with one block of trial nodes per reference axis.
   void pack_volume_flux(const Integration::CellRule& cell, NodalValues values, std::size_t fields,
-                        double* packed, std::size_t stride) const {
-    const auto node_count = values.node_count;
+                        const PackedCell& packed) const {
     // The affine inverse Jacobian is constant, so transform the flux before differentiating.
-    for (std::size_t trial = 0; trial < node_count; ++trial) {
+    for (std::size_t trial = 0; trial < values.node_count; ++trial) {
       for (std::size_t equation = 0; equation < fields; ++equation) {
         const auto flux = reference_flux_at_node(values.data + trial * fields, fields, equation,
                                                  cell.inverse_jacobian);
         for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
-          packed[equation * stride + reference_axis * node_count + trial] = flux[reference_axis];
+          packed.volume(equation, reference_axis, trial) = flux[reference_axis];
         }
       }
     }
@@ -438,7 +452,7 @@ struct LinearDG<Dimension>::Impl {
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
   void add_face_derivative(const Integration::FaceRule& face, const FaceFluxOperators& operators,
                            NodalValues cell, NodalValues neighbor, double* derivative,
-                           FaceScratch& scratch, double* packed, std::size_t stride,
+                           FaceScratch& scratch, const PackedCell& packed,
                            std::span<const std::size_t> columns) const {
     const auto fields = scratch.interior_trace.size();
     const auto node_count = cell.node_count;
@@ -457,7 +471,7 @@ struct LinearDG<Dimension>::Impl {
       if (interior_nodal) {
         const auto column = columns[interior_nodal->nodes[sample]];
         for (std::size_t equation = 0; equation < fields; ++equation) {
-          packed[equation * stride + column] = face.lift_scale * scratch.correction[equation];
+          packed.face(equation, column) = face.lift_scale * scratch.correction[equation];
         }
         continue;
       }
@@ -508,16 +522,17 @@ struct LinearDG<Dimension>::Impl {
         // Unused nodal columns on quadrature faces must contribute zero.
         buffer.emplace(xt::zeros<double>({derivative.shape()[0] * fields, stride}));
       }
-      auto* packed = buffer->data() + cell.group_cell_index * fields * stride;
+      const PackedCell packed{buffer->data() + cell.group_cell_index * fields * stride, stride,
+                              values.node_count};
       auto* out = derivative.data() + cell.group_cell_index * values.node_count * fields;
-      pack_volume_flux(cell, values, fields, packed, stride);
+      pack_volume_flux(cell, values, fields, packed);
 
       const auto& operators = normal_flux_operators[cell_index];
       for (std::size_t face_index = 0; face_index < cell.faces.size(); ++face_index) {
         const auto& face = cell.faces[face_index];
         const auto& neighbor = face.is_boundary() ? cell : integration.cell(face.neighbor_cell);
         add_face_derivative(face, operators.faces[face_index], values,
-                            nodal_values(state, neighbor, fields), out, scratch, packed, stride,
+                            nodal_values(state, neighbor, fields), out, scratch, packed,
                             group.face_columns[face_index]);
       }
       if (cell.group_cell_index + 1 == derivative.shape()[0]) {
