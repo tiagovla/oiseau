@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -68,10 +69,26 @@ TEST(test_linear_dg, validates_spatial_directions_and_flux_policy) {
   const auto speed = [](const auto&) { return 1.0; };
 
   EXPECT_THROW(dg::solver::LinearDG1D(mesh, {1}, unsupported, speed), std::invalid_argument);
+  EXPECT_THROW(dg::solver::LinearDG2D(mesh, {1}, zero_term, speed), std::invalid_argument);
   EXPECT_THROW(
       dg::solver::LinearDG1D(mesh, {1}, zero_term, dg::solver::LinearDG1D::NumericalFlux{}),
       std::invalid_argument);
   EXPECT_NO_THROW(dg::solver::LinearDG1D(mesh, {1}, zero_term, speed));
+}
+
+TEST(test_linear_dg, rusanov_rejects_invalid_wave_speeds_and_mismatched_traces) {
+  using DG = dg::solver::LinearDG1D;
+  const DG::Normal normal{1.0};
+  const std::vector<double> values{1.0};
+  EXPECT_THROW(DG::rusanov({}), std::invalid_argument);
+  for (double speed : {-1.0, std::numeric_limits<double>::infinity()}) {
+    const auto flux = DG::rusanov([speed](const auto&) { return speed; });
+    EXPECT_THROW(flux(values, values, normal, values, values), std::invalid_argument);
+  }
+  const auto flux = DG::rusanov([](const auto&) { return 1.0; });
+  EXPECT_THROW(flux(values, {}, normal, values, values), std::invalid_argument);
+  EXPECT_THROW(flux(values, values, normal, {}, values), std::invalid_argument);
+  EXPECT_THROW(flux(values, values, normal, values, {}), std::invalid_argument);
 }
 
 TEST(test_linear_dg, validates_state_shape_and_strides_before_sampling_or_computing_rhs) {
@@ -168,6 +185,26 @@ TEST(test_linear_dg, nodal_flux_reads_both_traces_directly_from_the_state) {
   state.groups[0](0, 1, 0) = state.groups[0](1, 0, 0) = 1.0;
   solver.rhs(state);
   EXPECT_EQ(shared_traces, 2u);
+}
+
+TEST(test_linear_dg, nodal_boundary_updates_only_the_exterior_trace) {
+  auto mesh = interval_mesh();
+  using DG = dg::solver::LinearDG1D;
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  const auto boundary = [](auto interior, const auto&, auto exterior) {
+    EXPECT_NE(interior.data(), exterior.data());
+    EXPECT_EQ(interior[0], exterior[0]);
+    exterior[0] *= -1.0;
+  };
+  const auto flux = [](auto interior, auto exterior, const auto&, auto physical, auto) {
+    EXPECT_EQ(exterior[0], -interior[0]);
+    return std::vector{physical[0]};
+  };
+  const DG solver(mesh, {1}, equations, flux, boundary, dg::solver::FaceIntegration::Nodal);
+  const auto state = solver.initial_state(u, [](double x) { return x + 1.0; });
+  const auto rhs = solver.rhs(state);
+  for (const auto value : rhs.groups.front()) EXPECT_NEAR(value, -1.0, 1e-12);
 }
 
 TEST(test_linear_dg, rejects_flux_with_the_wrong_number_of_fields) {

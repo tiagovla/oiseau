@@ -179,23 +179,42 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  std::vector<const Integration::NodalFaceRule*> group_nodal_faces(const Space::ElementGroup& group,
+                                                                   std::size_t face_count) const {
+    std::vector<const Integration::NodalFaceRule*> faces(face_count, nullptr);
+    if (face_integration == FaceIntegration::Quadrature) return faces;
+
+    // A mixed-order interface can require quadrature on only some cells of the group.
+    for (const auto index : group.cell_indices) {
+      const auto& cell = integration.cell(index);
+      for (std::size_t f = 0; f < face_count; ++f) {
+        if (!faces[f]) faces[f] = cell.faces[f].interior_nodal.get();
+      }
+    }
+    return faces;
+  }
+
+  static void fill_derivative_rows(Integration::Matrix& matrix,
+                                   const Integration::ReferenceRule& reference) {
+    const auto nodes = matrix.shape()[1];
+    const std::array derivatives = {&reference.derivative_r, &reference.derivative_s,
+                                    &reference.derivative_t};
+    for (std::size_t axis = 0; axis < Dimension; ++axis) {
+      for (std::size_t trial = 0; trial < nodes; ++trial) {
+        for (std::size_t test = 0; test < nodes; ++test) {
+          matrix(axis * nodes + trial, test) = (*derivatives[axis])(test, trial);
+        }
+      }
+    }
+  }
+
   // Stack the transposed differentiation matrices and nodal lifts shared by each group.
   void initialize_group_operators() {
     for (const auto& group : space->element_groups()) {
       const auto& first = integration.cell(group.cell_indices.front());
       const auto nodes = first.node_count();
       auto& operators = group_operators.emplace_back();
-      std::vector<const Integration::NodalFaceRule*> faces(first.faces.size(), nullptr);
-      if (face_integration == FaceIntegration::Nodal) {
-        // A mixed-order interface can require quadrature on only some cells of the group.
-        for (const auto index : group.cell_indices) {
-          const auto& cell = integration.cell(index);
-          for (std::size_t f = 0; f < faces.size(); ++f) {
-            if (!faces[f]) faces[f] = cell.faces[f].interior_nodal.get();
-          }
-        }
-      }
-
+      const auto faces = group_nodal_faces(group, first.faces.size());
       auto samples = Dimension * nodes;
       operators.face_columns.resize(faces.size());
       for (std::size_t f = 0; f < faces.size(); ++f) {
@@ -207,16 +226,7 @@ struct LinearDG<Dimension>::Impl {
       }
 
       operators.matrix = Integration::Matrix::from_shape({samples, nodes});
-      const std::array derivatives = {&first.reference->derivative_r,
-                                      &first.reference->derivative_s,
-                                      &first.reference->derivative_t};
-      for (std::size_t axis = 0; axis < Dimension; ++axis) {
-        for (std::size_t trial = 0; trial < nodes; ++trial) {
-          for (std::size_t test = 0; test < nodes; ++test) {
-            operators.matrix(axis * nodes + trial, test) = (*derivatives[axis])(test, trial);
-          }
-        }
-      }
+      fill_derivative_rows(operators.matrix, *first.reference);
       auto* lift = operators.matrix.data() + Dimension * nodes * nodes;
       for (const auto* face : faces) {
         if (face) lift = std::copy_n(face->lift.data(), face->lift.size(), lift);
@@ -375,6 +385,22 @@ struct LinearDG<Dimension>::Impl {
     return trace;
   }
 
+  std::span<const double> sample_exterior_trace(const Integration::FaceRule& face,
+                                                const Integration::NodalFaceRule* nodal,
+                                                NodalValues neighbor, std::size_t sample,
+                                                std::span<const double> interior,
+                                                const Normal& normal,
+                                                std::vector<double>& trace) const {
+    if (nodal) return nodal_trace(neighbor, nodal->nodes[sample], interior.size());
+    if (!face.is_boundary())
+      return interpolate_trace(trace, face.exterior->trace, sample, neighbor);
+    if (!boundary_state) return interior;
+
+    std::ranges::copy(interior, trace.begin());
+    boundary_state(interior, normal, trace);
+    return trace;
+  }
+
   // Use the local outward normal for both traces, then subtract the interior normal flux from
   // the numerical flux.
   void set_face_flux_correction(const FaceFluxOperators& operators,
@@ -409,6 +435,18 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  static void apply_quadrature_lift(const Integration::FaceRule& face, std::size_t sample,
+                                    std::span<const double> correction, std::size_t node_count,
+                                    double* derivative) {
+    const auto fields = correction.size();
+    const auto* lift = face.interior->lift.data() + sample * node_count;
+    for (std::size_t test = 0; test < node_count; ++test) {
+      for (std::size_t equation = 0; equation < fields; ++equation) {
+        derivative[test * fields + equation] -= face.lift_scale * lift[test] * correction[equation];
+      }
+    }
+  }
+
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
   void add_face_derivative(const Integration::FaceRule& face, const FaceFluxOperators& operators,
                            NodalValues cell, NodalValues neighbor, double* derivative,
@@ -425,16 +463,8 @@ struct LinearDG<Dimension>::Impl {
           interior_nodal
               ? nodal_trace(cell, interior_nodal->nodes[sample], fields)
               : interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
-      auto exterior = interior;
-      if (!face.is_boundary()) {
-        exterior = exterior_nodal ? nodal_trace(neighbor, exterior_nodal->nodes[sample], fields)
-                                  : interpolate_trace(scratch.exterior_trace, face.exterior->trace,
-                                                      sample, neighbor);
-      } else if (boundary_state) {
-        std::ranges::copy(interior, scratch.exterior_trace.begin());
-        boundary_state(interior, operators.normal, scratch.exterior_trace);
-        exterior = scratch.exterior_trace;
-      }
+      const auto exterior = sample_exterior_trace(face, exterior_nodal, neighbor, sample, interior,
+                                                  operators.normal, scratch.exterior_trace);
 
       set_face_flux_correction(operators, interior, exterior, scratch);
       if (interior_nodal) {
@@ -444,13 +474,7 @@ struct LinearDG<Dimension>::Impl {
         }
         continue;
       }
-      const auto* lift = face.interior->lift.data() + sample * node_count;
-      for (std::size_t test = 0; test < node_count; ++test) {
-        for (std::size_t equation = 0; equation < fields; ++equation) {
-          derivative[test * fields + equation] -=
-              face.lift_scale * lift[test] * scratch.correction[equation];
-        }
-      }
+      apply_quadrature_lift(face, sample, scratch.correction, node_count, derivative);
     }
   }
 
