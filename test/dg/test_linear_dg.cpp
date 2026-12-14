@@ -22,6 +22,7 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/material.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/dg/problem.hpp"
@@ -498,6 +499,39 @@ TEST(test_linear_dg, nested_rhs_keeps_the_outer_flux_and_volume_buffers_intact) 
   const auto outer = solver.rhs(state);
   EXPECT_EQ(active_solver, nullptr);
   for (const auto value : outer.groups.front()) EXPECT_NEAR(value, -1.0, 1e-12);
+}
+
+TEST(test_linear_dg, internal_advection_flux_conserves_mass_and_dissipates_only_the_jump) {
+  const auto interval = mesh::get_cell_type(mesh::CellKind::Interval);
+  mesh::Mesh mesh{mesh::Topology({{0, 1}, {1, 2}}, {interval, interval}),
+                  mesh::Geometry({0, 1, 2}, 1)};
+  const dg::Space space(mesh, 1);
+  const dg::Integration integration(space);
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dt(u) == -dx(u)});
+  for (double speed : {0., 1.}) {
+    const dg::solver::LinearDG1D solver(space, equations, [speed](const auto&) { return speed; });
+    auto state = solver.zero_state();
+    auto& values = state.groups.front();
+    values(0, 1, 0) = 1.;
+    values(1, 0, 0) = -1.;
+    const auto derivative = solver.rhs(state);
+    double mass_rate = 0.;
+    double energy_rate = 0.;
+    for (std::size_t cell = 0; cell < 2; ++cell) {
+      const auto mass = integration.cell(cell).mass();
+      for (std::size_t i = 0; i < 2; ++i) {
+        for (std::size_t j = 0; j < 2; ++j) {
+          const double residual = mass(i, j) * derivative.groups.front()(cell, j, 0);
+          mass_rate += residual;
+          energy_rate += values(cell, i, 0) * residual;
+        }
+      }
+    }
+    // Zero endpoint traces leave only -speed * jump^2 / 2 at the internal face.
+    EXPECT_NEAR(mass_rate, 0., 1e-13);
+    EXPECT_NEAR(energy_rate, -2. * speed, 1e-13);
+  }
 }
 
 TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
