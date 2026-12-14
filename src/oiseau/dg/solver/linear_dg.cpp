@@ -41,7 +41,7 @@ struct LinearDG<Dimension>::Impl {
   using LinearFlux = detail::LinearFlux<Dimension, Policies>;
   using StateLayout = detail::StateLayout<Dimension, InitialCondition>;
 
-  std::shared_ptr<Space> owned_space;
+  std::unique_ptr<Space> owned_space;
   const Space* space = nullptr;
   Integration integration;
   EquationSystem equations;
@@ -52,7 +52,7 @@ struct LinearDG<Dimension>::Impl {
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
-  Impl(std::shared_ptr<Space> owned, const Space* input_space, const Problem& problem,
+  Impl(std::unique_ptr<Space> owned, const Space* input_space, const Problem& problem,
        Policies input_policies)
       : owned_space(std::move(owned)),
         space(owned_space ? owned_space.get() : input_space),
@@ -278,7 +278,7 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& ord
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               const Problem& problem, Policies policies)
-    : m_impl(std::make_unique<Impl>(std::make_shared<Space>(mesh, orders), nullptr, problem,
+    : m_impl(std::make_unique<Impl>(std::make_unique<Space>(mesh, orders), nullptr, problem,
                                     std::move(policies))) {}
 
 template <std::size_t Dimension>
