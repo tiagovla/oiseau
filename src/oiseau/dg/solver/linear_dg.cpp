@@ -7,78 +7,37 @@
 #include "oiseau/dg/solver/linear_dg.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#include <xtensor-blas/xblas.hpp>
 #include <xtensor/generators/xbuilder.hpp>
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/solver/detail/group_operators.hpp"
+#include "oiseau/dg/solver/detail/linear_flux.hpp"
 #include "oiseau/dg/solver/detail/state_layout.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
 #include "oiseau/mesh/topology.hpp"
-#include "oiseau/utils/logging.hpp"
 
 namespace oiseau::dg::solver {
+using detail::FaceScratch;
 using detail::NodalValues;
+using detail::PackedCell;
 
 template <std::size_t Dimension>
 struct LinearDG<Dimension>::Impl {
+  using GroupOperators = detail::GroupOperators<Dimension>;
+  using LinearFlux = detail::LinearFlux<Dimension, Policies>;
   using StateLayout = detail::StateLayout<Dimension, InitialCondition>;
-
-  struct FaceFluxOperators {
-    Normal normal{};
-    std::vector<double> normal_flux_matrix;  // [equation, field]
-  };
-
-  struct CellFluxOperators {
-    std::vector<FaceFluxOperators> faces;
-  };
-
-  // View of one cell's equation rows in the group's BLAS input matrix.
-  struct PackedCell {
-    double* data;
-    std::size_t stride;
-    std::size_t node_count;
-
-    double& volume(std::size_t equation, std::size_t axis, std::size_t node) const {
-      return data[equation * stride + axis * node_count + node];
-    }
-
-    double& face(std::size_t equation, std::size_t column) const {
-      return data[equation * stride + column];
-    }
-  };
-
-  struct FaceScratch {
-    // Allocate per-field buffers once for reuse across all face samples.
-    explicit FaceScratch(std::size_t fields)
-        : interior_trace(fields),
-          exterior_trace(fields),
-          interior_normal_flux(fields),
-          exterior_normal_flux(fields),
-          correction(fields) {}
-
-    std::vector<double> interior_trace;
-    std::vector<double> exterior_trace;
-    std::vector<double> interior_normal_flux;
-    std::vector<double> exterior_normal_flux;
-    std::vector<double> correction;
-  };
-
-  struct GroupOperators {
-    Integration::Matrix matrix;                          // [volume or face sample, test node]
-    std::vector<std::vector<std::size_t>> face_columns;  // [local face][volume node]
-  };
 
   std::shared_ptr<Space> owned_space;
   const Space* space = nullptr;
@@ -86,8 +45,7 @@ struct LinearDG<Dimension>::Impl {
   EquationSystem equations;
   StateLayout layout;
   Policies policies;
-  std::array<std::vector<std::vector<double>>, Dimension> flux_matrices;
-  std::vector<CellFluxOperators> normal_flux_operators;
+  LinearFlux linear_flux;
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
@@ -98,11 +56,13 @@ struct LinearDG<Dimension>::Impl {
         integration(check_mesh_dimension(mesh), *space),
         equations(std::move(input_equations)),
         layout(*space, equations),
-        policies(std::move(input_policies)) {
-    validate_solver_inputs();
-    initialize_flux_matrices();
-    initialize_normal_flux_operators();
-    initialize_group_operators();
+        policies(std::move(input_policies)),
+        linear_flux(equations, integration, policies) {
+    const auto groups = space->element_groups();
+    group_operators.reserve(groups.size());
+    std::ranges::transform(groups, std::back_inserter(group_operators), [this](const auto& group) {
+      return GroupOperators(group, integration, policies.collocate_faces);
+    });
   }
 
   // Reject incompatible meshes before constructing the space or connectivity.
@@ -113,158 +73,14 @@ struct LinearDG<Dimension>::Impl {
     return mesh;
   }
 
-  // Require one flux policy and reject nonzero derivatives along missing axes.
-  void validate_solver_inputs() const {
-    if (static_cast<bool>(policies.numerical_flux) == static_cast<bool>(policies.flux_into)) {
-      throw std::invalid_argument("LinearDG requires exactly one numerical flux policy");
-    }
-
-    if constexpr (Dimension < 3) {
-      if (std::ranges::any_of(equations.equations(), [](const Equation& equation) {
-            return std::ranges::any_of(equation.terms, [](const LinearTerm& term) {
-              const auto unsupported = term.derivative == Derivative::Z ||
-                                       (Dimension == 1 && term.derivative == Derivative::Y);
-              return unsupported && term.coefficient != 0.0;
-            });
-          })) {
-        throw std::invalid_argument("Equation derivative exceeds the LinearDG mesh dimension");
-      }
-    }
-  }
-
-  // Build one matrix per physical axis mapping field values to fluxes in equation order.
-  void initialize_flux_matrices() {
-    const auto fields = equations.fields();
-    LOG_DEBUG("Assembling {}D linear DG flux matrices for {} fields", Dimension, fields.size());
-    for (auto& matrix : flux_matrices) {
-      matrix.assign(fields.size(), std::vector<double>(fields.size(), 0.0));
-    }
-    constexpr std::array directions = {Derivative::X, Derivative::Y, Derivative::Z};
-    for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
-      for (std::size_t equation = 0; equation < fields.size(); ++equation) {
-        for (std::size_t field = 0; field < fields.size(); ++field) {
-          flux_matrices[physical_axis][equation][field] = equations.flux_coefficient(
-              fields[equation], directions[physical_axis], fields[field]);
-        }
-      }
-    }
-  }
-
-  // Project the directional flux matrices onto the outward normal of this face.
-  void initialize_normal_flux_matrix(FaceFluxOperators& face, std::size_t fields) const {
-    face.normal_flux_matrix.resize(fields * fields);
-    for (std::size_t equation = 0; equation < fields; ++equation) {
-      for (std::size_t field = 0; field < fields; ++field) {
-        for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
-          face.normal_flux_matrix[equation * fields + field] +=
-              face.normal[physical_axis] * flux_matrices[physical_axis][equation][field];
-        }
-      }
-    }
-  }
-
-  // Cache normals and flux matrices in the same cell and face order as the integration rules.
-  void initialize_normal_flux_operators() {
-    const auto fields = equations.fields().size();
-    LOG_DEBUG("Precomputing DG normal flux operators");
-    normal_flux_operators.reserve(integration.cells().size());
-    for (const auto& cell_rule : integration.cells()) {
-      auto& cell = normal_flux_operators.emplace_back();
-      if (!cell_rule.has_group()) continue;
-
-      cell.faces.reserve(cell_rule.faces.size());
-      for (const auto& face_rule : cell_rule.faces) {
-        auto& face = cell.faces.emplace_back();
-        std::copy_n(face_rule.outward_normal.begin(), Dimension, face.normal.begin());
-        initialize_normal_flux_matrix(face, fields);
-      }
-    }
-  }
-
-  std::vector<const Integration::NodalFaceRule*> group_nodal_faces(const Space::ElementGroup& group,
-                                                                   std::size_t face_count) const {
-    std::vector<const Integration::NodalFaceRule*> faces(face_count, nullptr);
-    if (!policies.collocate_faces) return faces;
-
-    // A mixed-order interface can require quadrature on only some cells of the group.
-    for (const auto index : group.cell_indices) {
-      const auto& cell = integration.cell(index);
-      for (std::size_t f = 0; f < face_count; ++f) {
-        if (!faces[f]) faces[f] = cell.faces[f].interior_nodal.get();
-      }
-    }
-    return faces;
-  }
-
-  static void fill_derivative_rows(Integration::Matrix& matrix,
-                                   const Integration::ReferenceRule& reference) {
-    const auto nodes = matrix.shape()[1];
-    const std::array derivatives = {&reference.derivative_r, &reference.derivative_s,
-                                    &reference.derivative_t};
-    for (std::size_t axis = 0; axis < Dimension; ++axis) {
-      for (std::size_t trial = 0; trial < nodes; ++trial) {
-        for (std::size_t test = 0; test < nodes; ++test) {
-          matrix(axis * nodes + trial, test) = (*derivatives[axis])(test, trial);
-        }
-      }
-    }
-  }
-
-  // Stack the transposed differentiation matrices and nodal lifts shared by each group.
-  void initialize_group_operators() {
-    for (const auto& group : space->element_groups()) {
-      const auto& first = integration.cell(group.cell_indices.front());
-      const auto nodes = first.node_count();
-      auto& operators = group_operators.emplace_back();
-      const auto faces = group_nodal_faces(group, first.faces.size());
-      auto samples = Dimension * nodes;
-      operators.face_columns.resize(faces.size());
-      for (std::size_t f = 0; f < faces.size(); ++f) {
-        if (!faces[f]) continue;
-        auto& columns = operators.face_columns[f];
-        columns.resize(nodes);
-        // Rotated faces can enumerate the same volume nodes in different sample orders.
-        for (const auto node : faces[f]->nodes) columns[node] = samples++;
-      }
-
-      operators.matrix = Integration::Matrix::from_shape({samples, nodes});
-      fill_derivative_rows(operators.matrix, *first.reference);
-      auto* lift = operators.matrix.data() + Dimension * nodes * nodes;
-      for (const auto* face : faces) {
-        if (face) lift = std::copy_n(face->lift.data(), face->lift.size(), lift);
-      }
-    }
-  }
-
-  // Compute the physical flux for one equation and map it to reference coordinates.
-  std::array<double, Dimension> reference_flux_at_node(
-      const double* node_values, std::size_t fields, std::size_t equation,
-      const std::array<double, 9>& inverse_jacobian) const {
-    std::array<double, Dimension> physical_flux{};
-    for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
-      for (std::size_t field = 0; field < fields; ++field) {
-        physical_flux[physical_axis] +=
-            flux_matrices[physical_axis][equation][field] * node_values[field];
-      }
-    }
-    std::array<double, Dimension> reference_flux{};
-    for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
-      for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
-        reference_flux[reference_axis] +=
-            inverse_jacobian[reference_axis * 3 + physical_axis] * physical_flux[physical_axis];
-      }
-    }
-    return reference_flux;
-  }
-
   // Pack one row per cell and equation, with one block of trial nodes per reference axis.
   void pack_volume_flux(const Integration::CellRule& cell, NodalValues values, std::size_t fields,
                         const PackedCell& packed) const {
     // The affine inverse Jacobian is constant, so transform the flux before differentiating.
     for (std::size_t trial = 0; trial < values.node_count; ++trial) {
       for (std::size_t equation = 0; equation < fields; ++equation) {
-        const auto flux = reference_flux_at_node(values.data + trial * fields, fields, equation,
-                                                 cell.inverse_jacobian);
+        const auto flux = linear_flux.reference_flux_at_node(values.data + trial * fields, fields,
+                                                             equation, cell.inverse_jacobian);
         for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
           packed.volume(equation, reference_axis, trial) = flux[reference_axis];
         }
@@ -309,55 +125,9 @@ struct LinearDG<Dimension>::Impl {
     return trace;
   }
 
-  // Use the local outward normal for both traces, then subtract the interior normal flux from
-  // the numerical flux.
-  void set_face_flux_correction(const FaceFluxOperators& operators,
-                                std::span<const double> interior_trace,
-                                std::span<const double> exterior_trace,
-                                FaceScratch& scratch) const {
-    const auto fields = interior_trace.size();
-    for (std::size_t equation = 0; equation < fields; ++equation) {
-      const auto* normal_matrix = operators.normal_flux_matrix.data() + equation * fields;
-      double interior_flux = 0.0;
-      double exterior_flux = 0.0;
-      for (std::size_t field = 0; field < fields; ++field) {
-        interior_flux += normal_matrix[field] * interior_trace[field];
-        exterior_flux += normal_matrix[field] * exterior_trace[field];
-      }
-      scratch.interior_normal_flux[equation] = interior_flux;
-      scratch.exterior_normal_flux[equation] = exterior_flux;
-    }
-    if (policies.flux_into) {
-      policies.flux_into(interior_trace, exterior_trace, operators.normal,
-                         scratch.interior_normal_flux, scratch.exterior_normal_flux,
-                         scratch.correction);
-    } else {
-      scratch.correction =
-          policies.numerical_flux(interior_trace, exterior_trace, operators.normal,
-                                  scratch.interior_normal_flux, scratch.exterior_normal_flux);
-    }
-    if (scratch.correction.size() != fields) {
-      throw std::invalid_argument("Numerical flux must return one value per equation field");
-    }
-    for (std::size_t equation = 0; equation < fields; ++equation) {
-      scratch.correction[equation] -= scratch.interior_normal_flux[equation];
-    }
-  }
-
-  static void apply_quadrature_lift(const Integration::FaceRule& face, std::size_t sample,
-                                    std::span<const double> correction, std::size_t node_count,
-                                    double* derivative) {
-    const auto fields = correction.size();
-    const auto* lift = face.interior->lift.data() + sample * node_count;
-    for (std::size_t test = 0; test < node_count; ++test) {
-      for (std::size_t equation = 0; equation < fields; ++equation) {
-        derivative[test * fields + equation] -= face.lift_scale * lift[test] * correction[equation];
-      }
-    }
-  }
-
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
-  void add_face_derivative(const Integration::FaceRule& face, const FaceFluxOperators& operators,
+  void add_face_derivative(const Integration::FaceRule& face,
+                           const typename LinearFlux::FaceFluxOperators& operators,
                            NodalValues cell, NodalValues neighbor, double* derivative,
                            FaceScratch& scratch, const PackedCell& packed,
                            std::span<const std::size_t> columns) const {
@@ -374,7 +144,7 @@ struct LinearDG<Dimension>::Impl {
       const auto exterior = sample_exterior_trace(face, exterior_nodal, neighbor, sample, interior,
                                                   operators.normal, scratch.exterior_trace);
 
-      set_face_flux_correction(operators, interior, exterior, scratch);
+      linear_flux.set_face_flux_correction(operators, interior, exterior, scratch);
       if (interior_nodal) {
         const auto column = columns[interior_nodal->nodes[sample]];
         for (std::size_t equation = 0; equation < fields; ++equation) {
@@ -382,28 +152,8 @@ struct LinearDG<Dimension>::Impl {
         }
         continue;
       }
-      apply_quadrature_lift(face, sample, scratch.correction, node_count, derivative);
-    }
-  }
-
-  // Differentiate each reference flux component along its axis and sum at the test node.
-  // Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
-  static void apply_group_operators(const Integration::Matrix& packed,
-                                    const Integration::Matrix& matrix,
-                                    Integration::Matrix& derivative) {
-    const auto nodes = derivative.shape()[1];
-    const auto fields = derivative.shape()[2];
-    auto result = Integration::Matrix::from_shape({packed.shape()[0], nodes});
-    xt::blas::gemm(packed, matrix, result, false, false, -1.0);
-    // Accumulate into [cell, node, field] to preserve any direct quadrature contributions.
-    for (std::size_t cell = 0; cell < derivative.shape()[0]; ++cell) {
-      auto* out = derivative.data() + cell * nodes * fields;
-      const auto* in = result.data() + cell * fields * nodes;
-      for (std::size_t node = 0; node < nodes; ++node) {
-        for (std::size_t field = 0; field < fields; ++field) {
-          out[node * fields + field] += in[field * nodes + node];
-        }
-      }
+      GroupOperators::apply_quadrature_lift(face, sample, scratch.correction, node_count,
+                                            derivative);
     }
   }
 
@@ -423,27 +173,24 @@ struct LinearDG<Dimension>::Impl {
       const auto values = StateLayout::nodal_values(state, cell, fields);
       auto& derivative = output.groups[cell.group_index];
       const auto& group = group_operators[cell.group_index];
-      const auto stride = group.matrix.shape()[0];
       auto& buffer = buffers[cell.group_index];
       if (!buffer) {
         // Unused nodal columns on quadrature faces must contribute zero.
-        buffer.emplace(xt::zeros<double>({derivative.shape()[0] * fields, stride}));
+        buffer.emplace(xt::zeros<double>({derivative.shape()[0] * fields, group.stride()}));
       }
-      const PackedCell packed{buffer->data() + cell.group_cell_index * fields * stride, stride,
-                              values.node_count};
+      const auto packed = group.packed_cell(*buffer, cell.group_cell_index, fields);
       auto* out = derivative.data() + cell.group_cell_index * values.node_count * fields;
       pack_volume_flux(cell, values, fields, packed);
 
-      const auto& operators = normal_flux_operators[cell_index];
       for (std::size_t face_index = 0; face_index < cell.faces.size(); ++face_index) {
         const auto& face = cell.faces[face_index];
         const auto& neighbor = face.is_boundary() ? cell : integration.cell(face.neighbor_cell);
-        add_face_derivative(face, operators.faces[face_index], values,
+        add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
                             StateLayout::nodal_values(state, neighbor, fields), out, scratch,
-                            packed, group.face_columns[face_index]);
+                            packed, group.face_columns(face_index));
       }
       if (cell.group_cell_index + 1 == derivative.shape()[0]) {
-        apply_group_operators(*buffer, group.matrix, derivative);
+        group.apply(*buffer, derivative);
         buffer.reset();
       }
     }
