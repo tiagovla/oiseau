@@ -30,16 +30,21 @@ class Topology {
   std::span<std::vector<std::size_t>> conn();
   std::span<const std::vector<std::size_t>> conn() const;
   std::span<std::vector<std::size_t>> e_to_e();
+  std::span<const std::vector<std::size_t>> e_to_e() const;
   std::span<std::vector<std::size_t>> e_to_f();
+  std::span<const std::vector<std::size_t>> e_to_f() const;
   std::size_t n_cells() const;
   int dimension() const;
-  void calculate_connectivity();
+  /** @brief Refresh derived face adjacency, preserving the previous tables on failure.
+   * @details Rebuild after editing cells. A successful rebuild invalidates adjacency views.
+   */
+  void calculate_connectivity() const;
 
  private:
   std::vector<std::vector<std::size_t>> m_conn;
   std::vector<std::vector<std::size_t>> m_e_to_v;
-  std::vector<std::vector<std::size_t>> m_e_to_e;
-  std::vector<std::vector<std::size_t>> m_e_to_f;
+  mutable std::vector<std::vector<std::size_t>> m_e_to_e;
+  mutable std::vector<std::vector<std::size_t>> m_e_to_f;
   std::vector<CellType> m_cell_types;
   mutable int m_dimension = -1;
 };

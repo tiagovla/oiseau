@@ -74,8 +74,10 @@ std::span<const CellType> Topology::cell_types() const { return m_cell_types; };
 
 std::span<std::vector<std::size_t>> Topology::conn() { return m_conn; };
 std::span<const std::vector<std::size_t>> Topology::conn() const { return m_conn; };
-std::span<std::vector<std::size_t>> Topology::e_to_e() { return m_e_to_e; };
-std::span<std::vector<std::size_t>> Topology::e_to_f() { return m_e_to_f; };
+std::span<std::vector<std::size_t>> Topology::e_to_e() { return m_e_to_e; }
+std::span<const std::vector<std::size_t>> Topology::e_to_e() const { return m_e_to_e; }
+std::span<std::vector<std::size_t>> Topology::e_to_f() { return m_e_to_f; }
+std::span<const std::vector<std::size_t>> Topology::e_to_f() const { return m_e_to_f; }
 
 std::size_t Topology::n_cells() const { return m_conn.size(); }
 
@@ -91,7 +93,7 @@ int Topology::dimension() const {
   return m_dimension;
 }
 
-void Topology::calculate_connectivity() {
+void Topology::calculate_connectivity() const {
   if (m_conn.size() != m_cell_types.size()) {
     throw std::invalid_argument("Cell connectivity and cell type counts must match");
   }
