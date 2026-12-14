@@ -152,12 +152,12 @@ class LinearDG {
   const EquationSystem& equations() const;
   /** @brief Builds the local Lax-Friedrichs (Rusanov) numerical flux policy. */
   static NumericalFlux rusanov(WaveSpeed wave_speed);
-  State zero_state() const;
+  [[nodiscard]] State zero_state() const;
   /**
    * @brief Creates a zero state and samples the given scalar field at every DG node.
    * @details Other fields remain zero.
    */
-  State initial_state(const Field& field, const InitialCondition& value) const;
+  [[nodiscard]] State initial_state(const Field& field, const InitialCondition& value) const;
   /** @brief Sets one scalar field by sampling its initial condition at every DG node. */
   void set_initial_condition(State& state, const Field& field, const InitialCondition& value) const;
   State rhs(const State& state) const;
