@@ -54,7 +54,19 @@ jobs:
             echo "image_changed=false" >> "$GITHUB_OUTPUT"
           fi
   build-and-test:
-    name: Build and Test
+    name: Build and Test (${{ matrix.build }})
+    strategy:
+      matrix:
+        include:
+          - build: Release
+            shared: "OFF"
+            sanitizers: "OFF"
+          - build: Debug
+            shared: "ON"
+            sanitizers: "ON"
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
     runs-on: ubuntu-26.04
     needs: detect_image_changes
     if: needs.detect_image_changes.outputs.image_changed != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
@@ -72,7 +84,9 @@ jobs:
             -G Ninja \
             -DOISEAU_BUILD_DOCS=OFF \
             -DOISEAU_BUILD_COVERAGE=OFF \
-            -DOISEAU_BUILD_SHARED=OFF
+            -DCMAKE_BUILD_TYPE=${{ matrix.build }} \
+            -DOISEAU_BUILD_SHARED=${{ matrix.shared }} \
+            -DOISEAU_SANITIZERS=${{ matrix.sanitizers }}
       - name: Build with Ninja
         run: cmake --build build -- -j$(nproc)
       - name: Run tests
