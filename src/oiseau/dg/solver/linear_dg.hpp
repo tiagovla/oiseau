@@ -16,6 +16,7 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -34,7 +35,7 @@ enum class FaceIntegration {
 };
 
 /**
- * @brief Explicit strong-form DG solver for constant-coefficient linear first-order systems.
+ * @brief Explicit strong-form DG solver for piecewise-constant linear first-order systems.
  * @details Equation declarations determine the volume fluxes. The numerical flux and
  * optional boundary ghost-state policy are supplied separately.
  *
@@ -60,26 +61,37 @@ class LinearDG {
   using BoundaryState =
       std::function<void(std::span<const double>, const Normal&, std::span<double>)>;
   using WaveSpeed = std::function<double(const Normal&)>;
-  /**
-   * @brief Receives the interior and exterior traces, outward normal, then the interior and
-   * exterior normal fluxes.
-   * @details The interior trace comes from the local cell. The exterior trace comes from the
-   * neighbor or the boundary ghost state. Both physical normal fluxes use the local cell's outward
-   * normal.
-   */
-  using NumericalFlux = std::function<std::vector<double>(
-      std::span<const double>, std::span<const double>, const Normal&, std::span<const double>,
-      std::span<const double>)>;
 
-  /** @brief Takes the same inputs as NumericalFlux and writes all fields to the output buffer. */
-  using InPlaceFlux =
-      std::function<void(std::span<const double>, std::span<const double>, const Normal&,
-                         std::span<const double>, std::span<const double>, std::span<double>)>;
+  /// Both normal fluxes use the interior normal and exclude symbolic time factors.
+  /// Boundary faces expose the interior material on both sides.
+  struct FaceSample {
+    std::span<const double> interior_trace;
+    std::span<const double> exterior_trace;
+    const Normal& outward_normal;
+    std::span<const double> interior_normal_flux;
+    std::span<const double> exterior_normal_flux;
+    const Material& left_material;
+    const Material& right_material;
+
+    const Normal& normal() const { return outward_normal; }
+    const Material& interior_material() const { return left_material; }
+    const Material& exterior_material() const { return right_material; }
+    double interior(std::size_t field) const { return interior_trace[field]; }
+    double exterior(std::size_t field) const { return exterior_trace[field]; }
+    double jump(std::size_t field) const { return exterior(field) - interior(field); }
+    double average(std::size_t field) const { return 0.5 * (interior(field) + exterior(field)); }
+    double interior_flux(std::size_t field) const { return interior_normal_flux[field]; }
+    double exterior_flux(std::size_t field) const { return exterior_normal_flux[field]; }
+    double average_flux(std::size_t field) const {
+      return 0.5 * (interior_flux(field) + exterior_flux(field));
+    }
+  };
+  /// Write one numerical normal flux per field into the supplied output buffer.
+  using NumericalFlux = std::function<void(const FaceSample&, std::span<double>)>;
 
   struct Policies {
-    NumericalFlux numerical_flux{};
+    NumericalFlux flux{};
     BoundaryState boundary_state{};
-    InPlaceFlux flux_into{};
     /**
      * @brief Samples face fluxes directly at aligned nodes on matching cell types and orders.
      * @details Set to `false` to integrate every face by quadrature, for example for a nonlinear
@@ -90,13 +102,18 @@ class LinearDG {
 
   /**
    * @brief Constructs a solver from cell orders and solver policies.
-   * @details Supply exactly one of `numerical_flux` or `flux_into`. The `Policies` overloads use
-   * nodal sampling with quadrature fallback by default. The wave-speed and numerical-flux
-   * overloads default to quadrature on every face.
+   * @details Supply `flux`. The `Policies`
+   * overloads use nodal sampling with quadrature fallback by default. The wave-speed and
+   * numerical-flux overloads default to quadrature on every face.
    */
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            Policies policies);
   LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, Policies policies);
+
+  /// Compile the problem for this space. Supply a boundary state in only one place.
+  LinearDG(mesh::Mesh& mesh, const Space& space, const Problem& problem, Policies policies);
+  LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, const Problem& problem,
+           Policies policies);
 
   /** @brief Uses the built-in Rusanov flux with the supplied wave-speed bound. */
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,

@@ -13,6 +13,7 @@
 #include <limits>
 #include <numeric>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -268,9 +269,8 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
   using dg::solver::LinearDG2D;
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u) + 2.0 * dg::dy(u)});
-  const auto flux = [](auto, auto, const auto&, auto interior_normal_flux,
-                       auto exterior_normal_flux) {
-    return std::vector{0.5 * (interior_normal_flux[0] + exterior_normal_flux[0])};
+  const auto flux = [](const LinearDG2D::FaceSample& face, std::span<double> out) {
+    out[0] = face.average_flux(0);
   };
   std::vector<double> boundary_traces;
   const auto boundary = [&](auto interior_trace, const auto&, auto exterior_trace) {
@@ -279,7 +279,7 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
   };
   const LinearDG2D quadrature(mesh, space, equations, flux, boundary);
   const LinearDG2D nodal(mesh, space, equations,
-                         LinearDG2D::Policies{.numerical_flux = flux, .boundary_state = boundary});
+                         LinearDG2D::Policies{.flux = flux, .boundary_state = boundary});
   auto state = nodal.initial_state(u, [](double x, double y) { return x * x + y; });
   const auto& cell = integration.cell(1);
   state.groups[cell.group_index](cell.group_cell_index, 0, 0) += 3.0;

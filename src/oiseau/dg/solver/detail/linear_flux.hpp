@@ -15,6 +15,7 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/solver/detail/material_map.hpp"
 #include "oiseau/utils/logging.hpp"
 
 namespace oiseau::dg::solver::detail {
@@ -40,15 +41,17 @@ class LinearFlux {
  public:
   struct FaceFluxOperators {
     std::array<double, Dimension> normal{};
+    const Material* interior_material = nullptr;
+    const Material* exterior_material = nullptr;
     std::vector<double> normal_flux_matrix;  // [equation, field]
   };
 
   LinearFlux(const EquationSystem& equations, const Integration& integration,
-             const Policies& policies)
+             const Policies& policies, const MaterialMap& materials)
       : m_policies(policies) {
     validate_solver_inputs(equations);
     initialize_flux_matrices(equations);
-    initialize_normal_flux_operators(integration, equations.fields().size());
+    initialize_normal_flux_operators(integration, equations.fields().size(), materials);
   }
 
   const FaceFluxOperators& face_operators(std::size_t cell, std::size_t local_face) const {
@@ -94,18 +97,10 @@ class LinearFlux {
       scratch.interior_normal_flux[equation] = interior_flux;
       scratch.exterior_normal_flux[equation] = exterior_flux;
     }
-    if (m_policies.flux_into) {
-      m_policies.flux_into(interior_trace, exterior_trace, operators.normal,
-                           scratch.interior_normal_flux, scratch.exterior_normal_flux,
-                           scratch.correction);
-    } else {
-      scratch.correction =
-          m_policies.numerical_flux(interior_trace, exterior_trace, operators.normal,
-                                    scratch.interior_normal_flux, scratch.exterior_normal_flux);
-    }
-    if (scratch.correction.size() != fields) {
-      throw std::invalid_argument("Numerical flux must return one value per equation field");
-    }
+    m_policies.flux(
+        {interior_trace, exterior_trace, operators.normal, scratch.interior_normal_flux,
+         scratch.exterior_normal_flux, *operators.interior_material, *operators.exterior_material},
+        scratch.correction);
     for (std::size_t equation = 0; equation < fields; ++equation) {
       scratch.correction[equation] -= scratch.interior_normal_flux[equation];
     }
@@ -114,8 +109,8 @@ class LinearFlux {
  private:
   // Require one flux policy and reject nonzero derivatives along missing axes.
   void validate_solver_inputs(const EquationSystem& equations) const {
-    if (static_cast<bool>(m_policies.numerical_flux) == static_cast<bool>(m_policies.flux_into)) {
-      throw std::invalid_argument("LinearDG requires exactly one numerical flux policy");
+    if (!m_policies.flux) {
+      throw std::invalid_argument("LinearDG requires a numerical flux");
     }
 
     if constexpr (Dimension < 3) {
@@ -163,16 +158,21 @@ class LinearFlux {
   }
 
   // Cache normals and flux matrices in the same cell and face order as the integration rules.
-  void initialize_normal_flux_operators(const Integration& integration, std::size_t fields) {
+  void initialize_normal_flux_operators(const Integration& integration, std::size_t fields,
+                                        const MaterialMap& materials) {
     LOG_DEBUG("Precomputing DG normal flux operators");
     m_faces.reserve(integration.cells().size());
     for (const auto& cell_rule : integration.cells()) {
+      const auto index = m_faces.size();
       auto& cell = m_faces.emplace_back();
       if (!cell_rule.has_group()) continue;
 
       cell.reserve(cell_rule.faces.size());
       for (const auto& face_rule : cell_rule.faces) {
         auto& face = cell.emplace_back();
+        face.interior_material = &materials.at(index);
+        face.exterior_material =
+            &materials.at(face_rule.is_boundary() ? index : face_rule.neighbor_cell);
         std::copy_n(face_rule.outward_normal.begin(), Dimension, face.normal.begin());
         initialize_normal_flux_matrix(face, fields);
       }

@@ -24,6 +24,7 @@
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/solver/detail/group_operators.hpp"
 #include "oiseau/dg/solver/detail/linear_flux.hpp"
+#include "oiseau/dg/solver/detail/material_map.hpp"
 #include "oiseau/dg/solver/detail/state_layout.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -46,23 +47,29 @@ struct LinearDG<Dimension>::Impl {
   EquationSystem equations;
   StateLayout layout;
   Policies policies;
+  detail::MaterialMap materials;
   LinearFlux linear_flux;
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
   Impl(mesh::Mesh& mesh, std::shared_ptr<Space> owned, const Space* input_space,
-       EquationSystem input_equations, Policies input_policies)
+       const Problem& problem, Policies input_policies)
       : owned_space(std::move(owned)),
         space(owned_space ? owned_space.get() : input_space),
         integration(check_mesh_dimension(mesh), *space),
-        equations(std::move(input_equations)),
+        equations(problem.equations()),
         layout(*space, equations),
         policies(std::move(input_policies)),
-        linear_flux(equations, integration, policies) {
+        materials(problem, integration),
+        linear_flux(equations, integration, policies, materials) {
+    if (problem.boundary_state()) {
+      if (policies.boundary_state) throw std::invalid_argument("Duplicate boundary state");
+      policies.boundary_state = problem.boundary_state();
+    }
     const auto groups = space->element_groups();
     group_operators.reserve(groups.size());
     std::ranges::transform(groups, std::back_inserter(group_operators), [this](const auto& group) {
-      return GroupOperators(group, integration, policies.collocate_faces);
+      return GroupOperators(group, integration, policies.collocate_faces, materials);
     });
   }
 
@@ -244,7 +251,7 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& ord
                               EquationSystem equations, NumericalFlux numerical_flux,
                               BoundaryState boundary_state, FaceIntegration face_integration)
     : LinearDG(mesh, orders, std::move(equations),
-               Policies{.numerical_flux = std::move(numerical_flux),
+               Policies{.flux = std::move(numerical_flux),
                         .boundary_state = std::move(boundary_state),
                         .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
 
@@ -260,22 +267,31 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSyst
                               NumericalFlux numerical_flux, BoundaryState boundary_state,
                               FaceIntegration face_integration)
     : LinearDG(mesh, space, std::move(equations),
-               Policies{.numerical_flux = std::move(numerical_flux),
+               Policies{.flux = std::move(numerical_flux),
                         .boundary_state = std::move(boundary_state),
                         .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               EquationSystem equations, Policies policies)
+    : LinearDG(mesh, orders, Problem(std::move(equations)), std::move(policies)) {}
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
+                              const Problem& problem, Policies policies)
     : m_impl(std::make_unique<Impl>(
-          mesh, std::make_shared<Space>(Impl::check_mesh_dimension(mesh), orders), nullptr,
-          std::move(equations), std::move(policies))) {}
+          mesh, std::make_shared<Space>(Impl::check_mesh_dimension(mesh), orders), nullptr, problem,
+          std::move(policies))) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
                               Policies policies)
-    : m_impl(std::make_unique<Impl>(mesh, nullptr, &space, std::move(equations),
-                                    std::move(policies))) {}
+    : LinearDG(mesh, space, Problem(std::move(equations)), std::move(policies)) {}
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, const Problem& problem,
+                              Policies policies)
+    : m_impl(std::make_unique<Impl>(mesh, nullptr, &space, problem, std::move(policies))) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::~LinearDG() = default;
@@ -300,25 +316,19 @@ const EquationSystem& LinearDG<Dimension>::equations() const {
 template <std::size_t Dimension>
 auto LinearDG<Dimension>::rusanov(WaveSpeed wave_speed) -> NumericalFlux {
   if (!wave_speed) throw std::invalid_argument("Rusanov flux requires a wave-speed bound");
-  return [wave_speed = std::move(wave_speed)](
-             std::span<const double> interior_trace, std::span<const double> exterior_trace,
-             const Normal& normal, std::span<const double> interior_normal_flux,
-             std::span<const double> exterior_normal_flux) {
-    if (interior_trace.size() != exterior_trace.size() ||
-        interior_trace.size() != interior_normal_flux.size() ||
-        interior_trace.size() != exterior_normal_flux.size()) {
+  return [wave_speed = std::move(wave_speed)](const FaceSample& face, std::span<double> flux) {
+    if (flux.size() != face.interior_trace.size() || flux.size() != face.exterior_trace.size() ||
+        flux.size() != face.interior_normal_flux.size() ||
+        flux.size() != face.exterior_normal_flux.size()) {
       throw std::invalid_argument("Rusanov flux state and physical flux sizes must match");
     }
-    const auto speed = wave_speed(normal);
+    const auto speed = wave_speed(face.normal());
     if (!std::isfinite(speed) || speed < 0.0) {
       throw std::invalid_argument("Rusanov wave-speed bound must be finite and nonnegative");
     }
-    std::vector<double> flux(interior_trace.size());
     for (std::size_t field = 0; field < flux.size(); ++field) {
-      flux[field] = 0.5 * (interior_normal_flux[field] + exterior_normal_flux[field]) -
-                    0.5 * speed * (exterior_trace[field] - interior_trace[field]);
+      flux[field] = face.average_flux(field) - 0.5 * speed * face.jump(field);
     }
-    return flux;
   };
 }
 

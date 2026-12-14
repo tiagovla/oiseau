@@ -21,7 +21,9 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/material.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
+#include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"
@@ -61,6 +63,134 @@ TEST(test_dg_state, visits_cell_views_in_group_order) {
   EXPECT_EQ(visited, (std::vector<std::pair<std::size_t, std::size_t>>{{0, 0}, {0, 1}, {2, 0}}));
 }
 
+TEST(test_linear_dg, dielectric_interface_transmits_a_right_going_wave) {
+  using DG = dg::solver::LinearDG1D;
+  const auto interval = mesh::get_cell_type(mesh::CellKind::Interval);
+  mesh::Mesh mesh{mesh::Topology({{0, 1}, {1, 2}}, {interval, interval}),
+                  mesh::Geometry({0, 1, 2}, 1)};
+  mesh.add_region("glass", {1});
+  const dg::Space space(mesh, 1);
+  const dg::Field e{"E"}, h{"H"};
+  const dg::Parameter eps{"epsilon"}, mu{"mu"};
+  const dg::EquationSystem equations({e, h}, {mu * dt(h) == -dx(e), eps * dt(e) == -dx(h)});
+  dg::Problem problem(equations);
+  problem.material({{eps, 1.0}, {mu, 1.0}});
+  problem.material(mesh.region("glass"), {{eps, 4.0}, {mu, 1.0}});
+
+  const auto flux = [&](const DG::FaceSample& face, std::span<double> out) {
+    const auto& m = face.interior_material();
+    const auto& p = face.exterior_material();
+    const double zm = std::sqrt(m[mu] / m[eps]);
+    const double zp = std::sqrt(p[mu] / p[eps]);
+    const double n = face.normal()[0];
+    const auto a = face.interior_trace;
+    const auto b = face.exterior_trace;
+    out[0] = (n * (zm * a[1] + zp * b[1]) + a[0] - b[0]) / (zm + zp);
+    out[1] = (n * (zp * a[0] + zm * b[0]) + zm * zp * (a[1] - b[1])) / (zm + zp);
+    if (a[0] == b[0]) {
+      EXPECT_DOUBLE_EQ(m[eps], p[eps]);
+    } else {
+      EXPECT_NEAR(n * out[1], 2.0 / 3.0, 1e-12);
+      EXPECT_NEAR(n * out[0], 4.0 / 3.0, 1e-12);
+    }
+  };
+
+  for (bool nodal : {true, false}) {
+    const DG solver(mesh, space, problem, {.flux = flux, .collocate_faces = nodal});
+    auto state = solver.zero_state();
+    xt::view(state.groups[0], 0, xt::all(), xt::all()).fill(1.0);
+    const auto rhs = solver.rhs(state);
+    // For linear elements the cell average is the mean of the endpoint values.
+    const auto mean = [&](std::size_t cell, std::size_t field) {
+      const auto& values = rhs.groups[0];
+      return 0.5 * (values(cell, 0, field) + values(cell, 1, field));
+    };
+    EXPECT_NEAR(mean(0, 0), -1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(mean(0, 1), 1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(mean(1, 0), 1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(mean(1, 1), 2.0 / 3.0, 1e-12);
+  }
+}
+
+TEST(test_linear_dg, problem_reuses_parameters_and_preserves_numeric_coefficients) {
+  using DG = dg::solver::LinearDG1D;
+  auto mesh = interval_mesh();
+  const dg::Field u{"u"}, v{"v"}, w{"w"};
+  const dg::Parameter a{"a"};
+  dg::Problem problem(dg::EquationSystem(
+      {u, v, w}, {a * dt(u) == -dx(u), a * dt(v) == dx(u), 2.0 * dt(w) == dx(u)}));
+  problem.material({0}, {{a, 4.0}});
+  int boundaries = 0;
+  problem.boundary_state([&](auto, const auto&, auto) { ++boundaries; });
+  const DG solver(mesh, {1}, problem, {.flux = DG::rusanov([](auto) { return 1.0; })});
+  const auto rhs = solver.rhs(solver.initial_state(u, [](double x) { return x; }));
+  EXPECT_EQ(boundaries, 2);
+  for (std::size_t node = 0; node < 2; ++node) {
+    EXPECT_NEAR(rhs.groups[0](0, node, 0), -0.25, 1e-12);
+    EXPECT_NEAR(rhs.groups[0](0, node, 1), 0.25, 1e-12);
+    EXPECT_NEAR(rhs.groups[0](0, node, 2), 0.5, 1e-12);
+  }
+}
+
+TEST(test_linear_dg, problem_boundary_uses_the_solver_dimension) {
+  const dg::Field u{"u"};
+  dg::Problem problem(dg::EquationSystem({u}, {dt(u) == -dx(u)}));
+  std::size_t dimension = 1;
+  std::size_t calls = 0;
+  problem.boundary_state([&](auto, std::span<const double> normal, auto) {
+    EXPECT_EQ(normal.size(), dimension);
+    ++calls;
+  });
+  const auto speed = [](const auto&) { return 1.0; };
+  auto line = interval_mesh();
+  using LineDG = dg::solver::LinearDG1D;
+  const LineDG line_solver(line, {1}, problem, {.flux = LineDG::rusanov(speed)});
+  line_solver.rhs(line_solver.zero_state());
+  EXPECT_EQ(calls, 2u);
+
+  dimension = 2;
+  calls = 0;
+  mesh::Mesh triangle{mesh::Topology({{0, 1, 2}}, {mesh::CellKind::Triangle}),
+                      mesh::Geometry({{0, 0}, {1, 0}, {0, 1}})};
+  using PlaneDG = dg::solver::LinearDG2D;
+  const PlaneDG plane_solver(triangle, {1}, problem, {.flux = PlaneDG::rusanov(speed)});
+  plane_solver.rhs(plane_solver.zero_state());
+  EXPECT_GT(calls, 0u);
+}
+
+TEST(test_linear_dg, validates_problem_inputs) {
+  using DG = dg::solver::LinearDG1D;
+  auto mesh = interval_mesh();
+  const dg::Field u{"u"};
+  const dg::Parameter a{"a"};
+  const dg::EquationSystem equations({u}, {a * dt(u) == -dx(u)});
+  const dg::Material material{{a, 1.0}};
+  DG::Policies policies{.flux = DG::rusanov([](auto) { return 1.0; })};
+  EXPECT_THROW(a * dx(u), std::invalid_argument);
+  EXPECT_THROW(dg::Material({{a, 0.0}}), std::invalid_argument);
+  EXPECT_THROW(dg::Material({{a, 1.0}, {a, 2.0}}), std::invalid_argument);
+  EXPECT_THROW(DG(mesh, {1}, equations, policies), std::invalid_argument);
+  dg::Problem problem(equations);
+  problem.material({{dg::Parameter{"a"}, 1.0}});
+  EXPECT_THROW(DG(mesh, {1}, problem, policies), std::invalid_argument);
+  problem.material(material);
+  auto invalid = problem;
+  invalid.material({1}, material);
+  EXPECT_THROW(DG(mesh, {1}, invalid, policies), std::invalid_argument);
+  problem.material({0}, material);
+  problem.material({0}, material);
+  EXPECT_THROW(DG(mesh, {1}, problem, policies), std::invalid_argument);
+
+  dg::Problem valid(equations);
+  valid.material(material);
+  valid.boundary_state([](auto, auto, auto) {});
+  policies.boundary_state = valid.boundary_state();
+  EXPECT_THROW(DG(mesh, {1}, valid, policies), std::invalid_argument);
+  policies.boundary_state = {};
+  policies.flux = {};
+  EXPECT_THROW(DG(mesh, {1}, valid, policies), std::invalid_argument);
+}
+
 TEST(test_linear_dg, validates_spatial_directions_and_flux_policy) {
   auto mesh = interval_mesh();
   const dg::Field u{"u"};
@@ -80,15 +210,21 @@ TEST(test_linear_dg, rusanov_rejects_invalid_wave_speeds_and_mismatched_traces) 
   using DG = dg::solver::LinearDG1D;
   const DG::Normal normal{1.0};
   const std::vector<double> values{1.0};
+  const dg::Material material{};
+  std::vector<double> output(1);
   EXPECT_THROW(DG::rusanov({}), std::invalid_argument);
   for (double speed : {-1.0, std::numeric_limits<double>::infinity()}) {
     const auto flux = DG::rusanov([speed](const auto&) { return speed; });
-    EXPECT_THROW(flux(values, values, normal, values, values), std::invalid_argument);
+    EXPECT_THROW(flux({values, values, normal, values, values, material, material}, output),
+                 std::invalid_argument);
   }
   const auto flux = DG::rusanov([](const auto&) { return 1.0; });
-  EXPECT_THROW(flux(values, {}, normal, values, values), std::invalid_argument);
-  EXPECT_THROW(flux(values, values, normal, {}, values), std::invalid_argument);
-  EXPECT_THROW(flux(values, values, normal, values, {}), std::invalid_argument);
+  EXPECT_THROW(flux({values, {}, normal, values, values, material, material}, output),
+               std::invalid_argument);
+  EXPECT_THROW(flux({values, values, normal, {}, values, material, material}, output),
+               std::invalid_argument);
+  EXPECT_THROW(flux({values, values, normal, values, {}, material, material}, output),
+               std::invalid_argument);
 }
 
 TEST(test_linear_dg, validates_state_shape_and_strides_before_sampling_or_computing_rhs) {
@@ -122,22 +258,22 @@ TEST(test_linear_dg, passes_both_normal_fluxes_to_the_policy_and_lifts_its_corre
   const dg::EquationSystem equations({u, v},
                                      {dg::dt(u) == -dg::dx(v), dg::dt(v) == -2.0 * dg::dx(u)});
   std::vector<double> normals;
-  const dg::solver::LinearDG1D::NumericalFlux flux =
-      [&normals](std::span<const double> interior_trace, std::span<const double> exterior_trace,
-                 const dg::solver::LinearDG1D::Normal& normal,
-                 std::span<const double> interior_normal_flux,
-                 std::span<const double> exterior_normal_flux) {
-        normals.push_back(normal[0]);
-        EXPECT_NEAR(interior_trace[0], 2.0, 1e-12);
-        EXPECT_NEAR(interior_trace[1], 3.0, 1e-12);
-        EXPECT_NEAR(exterior_trace[0], 3.0, 1e-12);
-        EXPECT_NEAR(exterior_trace[1], 1.0, 1e-12);
-        EXPECT_NEAR(interior_normal_flux[0], 3.0 * normal[0], 1e-12);
-        EXPECT_NEAR(interior_normal_flux[1], 4.0 * normal[0], 1e-12);
-        EXPECT_NEAR(exterior_normal_flux[0], normal[0], 1e-12);
-        EXPECT_NEAR(exterior_normal_flux[1], 6.0 * normal[0], 1e-12);
-        return std::vector<double>{interior_normal_flux[0] + 1.0, interior_normal_flux[1] - 2.0};
-      };
+  const dg::solver::LinearDG1D::NumericalFlux flux = [&normals](const auto& face, auto out) {
+    normals.push_back(face.normal()[0]);
+    EXPECT_NEAR(face.average(0), 2.5, 1e-12);
+    EXPECT_NEAR(face.jump(1), -2.0, 1e-12);
+    EXPECT_NEAR(face.average_flux(0), 2.0 * face.normal()[0], 1e-12);
+    EXPECT_NEAR(face.interior(0), 2.0, 1e-12);
+    EXPECT_NEAR(face.interior(1), 3.0, 1e-12);
+    EXPECT_NEAR(face.exterior(0), 3.0, 1e-12);
+    EXPECT_NEAR(face.exterior(1), 1.0, 1e-12);
+    EXPECT_NEAR(face.interior_flux(0), 3.0 * face.normal()[0], 1e-12);
+    EXPECT_NEAR(face.interior_flux(1), 4.0 * face.normal()[0], 1e-12);
+    EXPECT_NEAR(face.exterior_flux(0), face.normal()[0], 1e-12);
+    EXPECT_NEAR(face.exterior_flux(1), 6.0 * face.normal()[0], 1e-12);
+    out[0] = face.interior_flux(0) + 1.0;
+    out[1] = face.interior_flux(1) - 2.0;
+  };
   const double* boundary_buffer = nullptr;
   const dg::solver::LinearDG1D solver(
       mesh, {1}, equations, flux,
@@ -169,18 +305,18 @@ TEST(test_linear_dg, nodal_flux_reads_both_traces_directly_from_the_state) {
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
   DG::State state;
   std::size_t shared_traces = 0;
-  const auto flux = [&](auto interior, auto exterior, const auto& normal, auto, auto, auto out) {
-    if (interior[0] == 1.0) {
+  const auto flux = [&](const DG::FaceSample& face, std::span<double> out) {
+    if (face.interior(0) == 1.0) {
       const auto& values = state.groups.front();
       const auto* left = &values(0, 1, 0);
       const auto* right = &values(1, 0, 0);
-      EXPECT_EQ(interior.data(), normal[0] > 0 ? left : right);
-      EXPECT_EQ(exterior.data(), normal[0] > 0 ? right : left);
+      EXPECT_EQ(face.interior_trace.data(), face.normal()[0] > 0 ? left : right);
+      EXPECT_EQ(face.exterior_trace.data(), face.normal()[0] > 0 ? right : left);
       ++shared_traces;
     }
-    out[0] = normal[0] * interior[0];
+    out[0] = face.normal()[0] * face.interior(0);
   };
-  const DG solver(mesh, {1, 1}, equations, DG::Policies{.flux_into = flux});
+  const DG solver(mesh, {1, 1}, equations, DG::Policies{.flux = flux});
   state = solver.zero_state();
   state.groups[0](0, 1, 0) = state.groups[0](1, 0, 0) = 1.0;
   solver.rhs(state);
@@ -197,9 +333,9 @@ TEST(test_linear_dg, nodal_boundary_updates_only_the_exterior_trace) {
     EXPECT_EQ(interior[0], exterior[0]);
     exterior[0] *= -1.0;
   };
-  const auto flux = [](auto interior, auto exterior, const auto&, auto physical, auto) {
-    EXPECT_EQ(exterior[0], -interior[0]);
-    return std::vector{physical[0]};
+  const auto flux = [](const DG::FaceSample& face, std::span<double> out) {
+    EXPECT_EQ(face.exterior(0), -face.interior(0));
+    out[0] = face.interior_flux(0);
   };
   const DG solver(mesh, {1}, equations, flux, boundary, dg::solver::FaceIntegration::Nodal);
   const auto state = solver.initial_state(u, [](double x) { return x + 1.0; });
@@ -207,15 +343,14 @@ TEST(test_linear_dg, nodal_boundary_updates_only_the_exterior_trace) {
   for (const auto value : rhs.groups.front()) EXPECT_NEAR(value, -1.0, 1e-12);
 }
 
-TEST(test_linear_dg, rejects_flux_with_the_wrong_number_of_fields) {
-  auto mesh = interval_mesh();
-  const dg::Field u{"u"};
-  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
-  const auto empty_result = [](const auto&...) { return std::vector<double>{}; };
-  const dg::solver::LinearDG1D bad_flux(mesh, {1}, equations,
-                                        dg::solver::LinearDG1D::NumericalFlux(empty_result));
-
-  EXPECT_THROW(bad_flux.rhs(bad_flux.zero_state()), std::invalid_argument);
+TEST(test_linear_dg, rusanov_rejects_wrong_output_size) {
+  using DG = dg::solver::LinearDG1D;
+  const DG::Normal normal{1.0};
+  const dg::Material material{};
+  const std::vector<double> values{1.0};
+  const DG::FaceSample face{values, values, normal, values, values, material, material};
+  const auto flux = DG::rusanov([](auto) { return 1.0; });
+  EXPECT_THROW(flux(face, {}), std::invalid_argument);
 }
 
 TEST(test_linear_dg, differentiates_a_linear_field_across_rotated_3d_cells) {
@@ -265,9 +400,7 @@ TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orde
   const dg::Space space(mesh, {1, 2, 1});
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
-  const auto flux = [](auto, auto, const auto&, auto interior_flux, auto) {
-    return std::vector{interior_flux[0] + 1.0};
-  };
+  const auto flux = [](const auto& face, auto out) { out[0] = face.interior_flux(0) + 1.0; };
   const dg::solver::LinearDG1D quadrature(mesh, space, equations, flux);
   const dg::solver::LinearDG1D nodal(mesh, space, equations, flux, {},
                                      dg::solver::FaceIntegration::Nodal);
@@ -287,8 +420,8 @@ TEST(test_linear_dg, nested_rhs_keeps_the_outer_flux_and_volume_buffers_intact) 
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
   const DG* active_solver = nullptr;
-  const auto flux = [&](auto, auto, const auto&, auto physical, auto, auto output) {
-    output[0] = physical[0];
+  const auto flux = [&](const auto& face, auto output) {
+    output[0] = face.interior_flux(0);
     if (const auto* nested = std::exchange(active_solver, nullptr)) {
       const auto outer_flux = output[0];
       const auto inner = nested->rhs(nested->zero_state());
@@ -296,7 +429,7 @@ TEST(test_linear_dg, nested_rhs_keeps_the_outer_flux_and_volume_buffers_intact) 
       EXPECT_EQ(output[0], outer_flux);
     }
   };
-  const DG solver(mesh, {1}, equations, DG::Policies{.flux_into = flux});
+  const DG solver(mesh, {1}, equations, DG::Policies{.flux = flux});
   const auto state = solver.initial_state(u, [](double x) { return x + 1.0; });
   active_solver = &solver;
   const auto outer = solver.rhs(state);
@@ -370,35 +503,26 @@ TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
   }
 }
 
-TEST(test_linear_dg, in_place_flux_matches_returned_flux_and_reuses_output) {
+TEST(test_linear_dg, numerical_flux_reuses_output) {
   auto mesh = interval_mesh();
   using DG = dg::solver::LinearDG1D;
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
-  DG::Policies policies{
-      .numerical_flux = [](auto, auto, const auto&, auto interior_normal_flux, auto) {
-        return std::vector<double>{interior_normal_flux[0] + 0.5};
-      }};
-  const DG returning(mesh, {1}, equations, policies);
-  const auto state = returning.initial_state(u, [](double x) { return x; });
-  const auto expected = returning.rhs(state);
-
   const double* buffer = nullptr;
   std::size_t face_calls = 0;
-  policies.flux_into = [&](auto, auto, const auto&, auto interior_normal_flux, auto, auto output) {
+  const auto flux = [&](const DG::FaceSample& face, std::span<double> output) {
     if (!buffer) buffer = output.data();
     EXPECT_EQ(output.data(), buffer);
     ASSERT_EQ(output.size(), 1u);
-    output[0] = interior_normal_flux[0] + 0.5;
+    output[0] = face.interior_flux(0) + 0.5;
     ++face_calls;
   };
-  EXPECT_THROW(DG(mesh, {1}, equations, policies), std::invalid_argument);
-  policies.numerical_flux = {};
-  const DG in_place(mesh, {1}, equations, policies);
-  const auto actual = in_place.rhs(state);
+  const DG solver(mesh, {1}, equations, DG::Policies{.flux = flux});
+  const auto state = solver.initial_state(u, [](double x) { return x; });
+  const auto actual = solver.rhs(state);
   EXPECT_EQ(face_calls, 2u);
   for (std::size_t node = 0; node < 2; ++node) {
-    EXPECT_DOUBLE_EQ(actual.groups[0](0, node, 0), expected.groups[0](0, node, 0));
+    EXPECT_NEAR(actual.groups[0](0, node, 0), -1.5, 1e-12);
   }
 }
 

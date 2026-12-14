@@ -14,6 +14,7 @@
 #include <xtensor-blas/xblas.hpp>
 
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/solver/detail/material_map.hpp"
 #include "oiseau/dg/space.hpp"
 
 namespace oiseau::dg::solver::detail {
@@ -38,7 +39,8 @@ class GroupOperators {
  public:
   // Stack the transposed differentiation matrices and nodal lifts shared by each group.
   GroupOperators(const Space::ElementGroup& group, const Integration& integration,
-                 bool collocate_faces) {
+                 bool collocate_faces, const MaterialMap& materials)
+      : m_cells(group.cell_indices), m_materials(materials) {
     const auto& first = integration.cell(group.cell_indices.front());
     const auto nodes = first.node_count();
     const auto faces = group_nodal_faces(group, integration, first.faces.size(), collocate_faces);
@@ -77,11 +79,15 @@ class GroupOperators {
     xt::blas::gemm(packed, m_matrix, result, false, false, -1.0);
     // Accumulate into [cell, node, field] to preserve any direct quadrature contributions.
     for (std::size_t cell = 0; cell < derivative.shape()[0]; ++cell) {
+      const auto inverse = m_materials.inverse(m_cells[cell]);
       auto* out = derivative.data() + cell * nodes * fields;
       const auto* in = result.data() + cell * fields * nodes;
       for (std::size_t node = 0; node < nodes; ++node) {
         for (std::size_t field = 0; field < fields; ++field) {
-          out[node * fields + field] += in[field * nodes + node];
+          auto& value = out[node * fields + field];
+          value += in[field * nodes + node];
+          // Scale the complete residual, including any quadrature face lifts.
+          if (!inverse.empty()) value *= inverse[field];
         }
       }
     }
@@ -130,6 +136,8 @@ class GroupOperators {
     }
   }
 
+  std::span<const std::size_t> m_cells;
+  const MaterialMap& m_materials;
   Integration::Matrix m_matrix;                          // [volume or face sample, test node]
   std::vector<std::vector<std::size_t>> m_face_columns;  // [local face][volume node]
 };
