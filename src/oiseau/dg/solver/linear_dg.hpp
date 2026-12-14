@@ -39,6 +39,7 @@ enum class FaceIntegration {
  * @details Equation declarations determine the volume fluxes. The numerical flux and
  * optional boundary ghost-state policy are supplied separately.
  *
+ * When supplying a Space, keep it and its source mesh alive for the solver lifetime.
  * A `State` stores fields in the order returned by `equations().fields()`.
  * @tparam Dimension Spatial dimension, from 1 to 3.
  */
@@ -108,10 +109,10 @@ class LinearDG {
    */
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            Policies policies);
-  LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, Policies policies);
+  LinearDG(const Space& space, EquationSystem equations, Policies policies);
 
   /// Compile the problem for this space. Supply a boundary state in only one place.
-  LinearDG(mesh::Mesh& mesh, const Space& space, const Problem& problem, Policies policies);
+  LinearDG(const Space& space, const Problem& problem, Policies policies);
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, const Problem& problem,
            Policies policies);
 
@@ -124,12 +125,12 @@ class LinearDG {
            NumericalFlux numerical_flux, BoundaryState boundary_state = {},
            FaceIntegration face_integration = FaceIntegration::Quadrature);
   /** @brief Uses an existing space and the built-in Rusanov flux. */
-  LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations, WaveSpeed wave_speed,
+  LinearDG(const Space& space, EquationSystem equations, WaveSpeed wave_speed,
            BoundaryState boundary_state = {},
            FaceIntegration face_integration = FaceIntegration::Quadrature);
   /** @brief Uses an existing space and the supplied numerical flux policy. */
-  LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-           NumericalFlux numerical_flux, BoundaryState boundary_state = {},
+  LinearDG(const Space& space, EquationSystem equations, NumericalFlux numerical_flux,
+           BoundaryState boundary_state = {},
            FaceIntegration face_integration = FaceIntegration::Quadrature);
   ~LinearDG();
 

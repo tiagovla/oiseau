@@ -255,7 +255,7 @@ TEST_P(DGIntegrationTest, unequal_orders_trace_the_same_polynomial_at_shared_fac
 TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_state) {
   auto mesh = mixed_mesh(GetParam());
   const dg::Space space(mesh, 3);
-  const dg::Integration integration(mesh, space);
+  const dg::Integration integration(space);
   for (const auto& cell : integration.cells()) {
     for (const auto& face : cell.faces) {
       const bool matches = face.is_boundary() ||
@@ -277,8 +277,8 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
     boundary_traces.push_back(interior_trace[0]);
     exterior_trace[0] = -interior_trace[0];
   };
-  const LinearDG2D quadrature(mesh, space, equations, flux, boundary);
-  const LinearDG2D nodal(mesh, space, equations,
+  const LinearDG2D quadrature(space, equations, flux, boundary);
+  const LinearDG2D nodal(space, equations,
                          LinearDG2D::Policies{.flux = flux, .boundary_state = boundary});
   auto state = nodal.initial_state(u, [](double x, double y) { return x * x + y; });
   const auto& cell = integration.cell(1);
@@ -337,7 +337,7 @@ TEST_P(DGIntegrationTest, reference_operators_are_shared_and_own_their_lifetime)
     bool reversed = GetParam();
     auto mesh = mixed_mesh(reversed);
     const dg::Space space(mesh, 3);
-    return dg::Integration(mesh, space);
+    return dg::Integration(space);
   }();
   const auto copy = integration;
   EXPECT_EQ(integration.cell(1).reference, integration.cell(2).reference);
@@ -483,7 +483,7 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_aligns_high_order
   mesh::Mesh mesh{mesh::Topology({{0, 1, 2, 3}, {2, 0, 1, 4}}, {tetrahedron, tetrahedron}),
                   mesh::Geometry({0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1}, 3)};
   const dg::Space space(mesh, 5);
-  const dg::Integration integration(mesh, space);
+  const dg::Integration integration(space);
   const auto& nodes = space.element_groups().front().nodes;
   const auto& first = integration.cell(0).faces[3];
   const auto& second = integration.cell(1).faces[3];

@@ -96,7 +96,7 @@ TEST(test_linear_dg, dielectric_interface_transmits_a_right_going_wave) {
   };
 
   for (bool nodal : {true, false}) {
-    const DG solver(mesh, space, problem, {.flux = flux, .collocate_faces = nodal});
+    const DG solver(space, problem, {.flux = flux, .collocate_faces = nodal});
     auto state = solver.zero_state();
     xt::view(state.groups[0], 0, xt::all(), xt::all()).fill(1.0);
     const auto rhs = solver.rhs(state);
@@ -189,6 +189,19 @@ TEST(test_linear_dg, validates_problem_inputs) {
   policies.boundary_state = {};
   policies.flux = {};
   EXPECT_THROW(DG(mesh, {1}, valid, policies), std::invalid_argument);
+}
+
+TEST(test_linear_dg, borrows_the_space_and_checks_its_mesh_dimension) {
+  const auto mesh = interval_mesh();
+  const dg::Space space(mesh, 2);
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dt(u) == -dx(u)});
+  const auto speed = [](const auto&) { return 1.0; };
+
+  const dg::solver::LinearDG1D solver(space, equations, speed);
+  EXPECT_EQ(&solver.space(), &space);
+  EXPECT_EQ(&solver.space().mesh(), &mesh);
+  EXPECT_THROW(dg::solver::LinearDG2D(space, equations, speed), std::invalid_argument);
 }
 
 TEST(test_linear_dg, validates_spatial_directions_and_flux_policy) {
@@ -379,8 +392,8 @@ TEST(test_linear_dg, batches_coupled_fields_across_a_rotated_tetrahedral_interfa
   const dg::Field u{"u"}, v{"v"};
   const dg::EquationSystem equations({u, v}, {dg::dt(u) == -dg::dz(v), dg::dt(v) == -dg::dz(u)});
   const auto speed = [](const auto&) { return 1.0; };
-  const dg::solver::LinearDG3D quadrature(mesh, space, equations, speed);
-  const dg::solver::LinearDG3D nodal(mesh, space, equations, speed, {},
+  const dg::solver::LinearDG3D quadrature(space, equations, speed);
+  const dg::solver::LinearDG3D nodal(space, equations, speed, {},
                                      dg::solver::FaceIntegration::Nodal);
   auto state = nodal.initial_state(u, [](double x, double y, double z) { return x + 2 * y + z; });
   nodal.set_initial_condition(state, v, [](double x, double, double z) { return x - 3 * z; });
@@ -401,8 +414,8 @@ TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orde
   const dg::Field u{"u"};
   const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
   const auto flux = [](const auto& face, auto out) { out[0] = face.interior_flux(0) + 1.0; };
-  const dg::solver::LinearDG1D quadrature(mesh, space, equations, flux);
-  const dg::solver::LinearDG1D nodal(mesh, space, equations, flux, {},
+  const dg::solver::LinearDG1D quadrature(space, equations, flux);
+  const dg::solver::LinearDG1D nodal(space, equations, flux, {},
                                      dg::solver::FaceIntegration::Nodal);
   const auto state = nodal.initial_state(u, [](double x) { return x * x; });
   const auto expected = quadrature.rhs(state);
@@ -468,7 +481,7 @@ TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
         mesh::Geometry(std::move(vertices), 1)};
     const dg::Space space(mesh, order);
     const dg::solver::LinearDG1D solver(
-        mesh, space, equations, [](const auto&) { return 1.0; },
+        space, equations, [](const auto&) { return 1.0; },
         [](const auto&, const auto&, auto exterior_trace) { exterior_trace[0] = 0.0; });
     auto state = solver.initial_state(u, pulse);
     time::RK4 rk4;

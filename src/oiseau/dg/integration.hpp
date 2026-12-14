@@ -194,12 +194,11 @@ class Integration {
 
   /**
    * @brief Builds integration rules for the cells in a DG space.
-   * @param mesh Source mesh whose face adjacency is computed.
-   * @param space DG cell groups and polynomial orders.
-   * @throws std::invalid_argument If the inputs refer to different meshes, a neighboring cell
-   * is missing from the space, or a polynomial order is too large for face quadrature.
+   * @param space Provides the mesh, DG cell groups and polynomial orders.
+   * @throws std::invalid_argument If a neighboring cell is missing from the space or a
+   * polynomial order is too large for face quadrature.
    */
-  Integration(mesh::Mesh& mesh, const Space& space);
+  explicit Integration(const Space& space);
 
   /**
    * @return Rules in mesh cell order. Cells outside the Space have empty matrices.

@@ -52,11 +52,11 @@ struct LinearDG<Dimension>::Impl {
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
-  Impl(mesh::Mesh& mesh, std::shared_ptr<Space> owned, const Space* input_space,
-       const Problem& problem, Policies input_policies)
+  Impl(std::shared_ptr<Space> owned, const Space* input_space, const Problem& problem,
+       Policies input_policies)
       : owned_space(std::move(owned)),
         space(owned_space ? owned_space.get() : input_space),
-        integration(check_mesh_dimension(mesh), *space),
+        integration(check_space_dimension(*space)),
         equations(problem.equations()),
         layout(*space, equations),
         policies(std::move(input_policies)),
@@ -73,12 +73,12 @@ struct LinearDG<Dimension>::Impl {
     });
   }
 
-  // Reject incompatible meshes before constructing the space or connectivity.
-  static mesh::Mesh& check_mesh_dimension(mesh::Mesh& mesh) {
-    if (mesh.topology().dimension() != static_cast<int>(Dimension)) {
+  // Check both borrowed and owned spaces before building connectivity.
+  static const Space& check_space_dimension(const Space& space) {
+    if (space.mesh().topology().dimension() != static_cast<int>(Dimension)) {
       throw std::invalid_argument("LinearDG mesh dimension must match the solver dimension");
     }
-    return mesh;
+    return space;
   }
 
   // Pack one row per cell and equation, with one block of trial nodes per reference axis.
@@ -256,17 +256,16 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& ord
                         .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
 
 template <std::size_t Dimension>
-LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-                              WaveSpeed wave_speed, BoundaryState boundary_state,
-                              FaceIntegration face_integration)
-    : LinearDG(mesh, space, std::move(equations), rusanov(std::move(wave_speed)),
+LinearDG<Dimension>::LinearDG(const Space& space, EquationSystem equations, WaveSpeed wave_speed,
+                              BoundaryState boundary_state, FaceIntegration face_integration)
+    : LinearDG(space, std::move(equations), rusanov(std::move(wave_speed)),
                std::move(boundary_state), face_integration) {}
 
 template <std::size_t Dimension>
-LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
+LinearDG<Dimension>::LinearDG(const Space& space, EquationSystem equations,
                               NumericalFlux numerical_flux, BoundaryState boundary_state,
                               FaceIntegration face_integration)
-    : LinearDG(mesh, space, std::move(equations),
+    : LinearDG(space, std::move(equations),
                Policies{.flux = std::move(numerical_flux),
                         .boundary_state = std::move(boundary_state),
                         .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
@@ -279,19 +278,16 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& ord
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
                               const Problem& problem, Policies policies)
-    : m_impl(std::make_unique<Impl>(
-          mesh, std::make_shared<Space>(Impl::check_mesh_dimension(mesh), orders), nullptr, problem,
-          std::move(policies))) {}
+    : m_impl(std::make_unique<Impl>(std::make_shared<Space>(mesh, orders), nullptr, problem,
+                                    std::move(policies))) {}
 
 template <std::size_t Dimension>
-LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-                              Policies policies)
-    : LinearDG(mesh, space, Problem(std::move(equations)), std::move(policies)) {}
+LinearDG<Dimension>::LinearDG(const Space& space, EquationSystem equations, Policies policies)
+    : LinearDG(space, Problem(std::move(equations)), std::move(policies)) {}
 
 template <std::size_t Dimension>
-LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const Space& space, const Problem& problem,
-                              Policies policies)
-    : m_impl(std::make_unique<Impl>(mesh, nullptr, &space, problem, std::move(policies))) {}
+LinearDG<Dimension>::LinearDG(const Space& space, const Problem& problem, Policies policies)
+    : m_impl(std::make_unique<Impl>(nullptr, &space, problem, std::move(policies))) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::~LinearDG() = default;

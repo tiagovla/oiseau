@@ -548,8 +548,8 @@ Integration::Integration(const mesh::Mesh& mesh, const Space& space,
   }
 }
 
-Integration::Integration(mesh::Mesh& mesh, const Space& space)
-    : Integration(mesh, space, Connectivity(mesh), Geometry(mesh)) {}
+Integration::Integration(const Space& space)
+    : Integration(space.mesh(), space, Connectivity(space.mesh()), Geometry(space.mesh())) {}
 
 Integration::Matrix Integration::CellRule::mass() const {
   if (!reference) return {};

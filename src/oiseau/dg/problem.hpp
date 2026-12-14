@@ -33,7 +33,7 @@ namespace oiseau::dg {
 /// problem.material({{eps, 1.0}, {mu, 1.0}});
 /// problem.material(mesh.region("glass"), {{eps, 4.0}, {mu, 1.0}});
 /// problem.boundary_state(pec_wall);
-/// solver::LinearDG1D simulation(mesh, space, problem, {.flux = upwind});
+/// solver::LinearDG1D simulation(space, problem, {.flux = upwind});
 /// ```
 class Problem {
  public:
