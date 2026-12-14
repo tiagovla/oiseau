@@ -354,16 +354,16 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  // Copy all fields directly from a volume node that coincides with the face sample.
-  static void gather_trace(std::vector<double>& trace, std::size_t volume_node,
-                           NodalValues values) {
-    const auto fields = trace.size();
-    std::copy_n(values.data + volume_node * fields, fields, trace.begin());
+  // A collocated sample already has all fields contiguous in the input state.
+  static std::span<const double> nodal_trace(NodalValues values, std::size_t volume_node,
+                                             std::size_t fields) {
+    return {values.data + volume_node * fields, fields};
   }
 
   // Evaluate all fields at a face sample using the volume basis functions.
-  static void interpolate_trace(std::vector<double>& trace, const Integration::Matrix& trace_basis,
-                                std::size_t sample, NodalValues values) {
+  static std::span<const double> interpolate_trace(std::vector<double>& trace,
+                                                   const Integration::Matrix& trace_basis,
+                                                   std::size_t sample, NodalValues values) {
     const auto fields = trace.size();
     const auto* basis = trace_basis.data() + sample * values.node_count;
     std::ranges::fill(trace, 0.0);
@@ -372,29 +372,33 @@ struct LinearDG<Dimension>::Impl {
         trace[field] += basis[node] * values.data[node * fields + field];
       }
     }
+    return trace;
   }
 
   // Use the local outward normal for both traces, then subtract the interior normal flux from
   // the numerical flux.
-  void set_face_flux_correction(const FaceFluxOperators& operators, FaceScratch& scratch) const {
-    const auto fields = scratch.interior_trace.size();
+  void set_face_flux_correction(const FaceFluxOperators& operators,
+                                std::span<const double> interior_trace,
+                                std::span<const double> exterior_trace,
+                                FaceScratch& scratch) const {
+    const auto fields = interior_trace.size();
     for (std::size_t equation = 0; equation < fields; ++equation) {
       const auto* normal_matrix = operators.normal_flux_matrix.data() + equation * fields;
       double interior_flux = 0.0;
       double exterior_flux = 0.0;
       for (std::size_t field = 0; field < fields; ++field) {
-        interior_flux += normal_matrix[field] * scratch.interior_trace[field];
-        exterior_flux += normal_matrix[field] * scratch.exterior_trace[field];
+        interior_flux += normal_matrix[field] * interior_trace[field];
+        exterior_flux += normal_matrix[field] * exterior_trace[field];
       }
       scratch.interior_normal_flux[equation] = interior_flux;
       scratch.exterior_normal_flux[equation] = exterior_flux;
     }
     if (flux_into) {
-      flux_into(scratch.interior_trace, scratch.exterior_trace, operators.normal,
-                scratch.interior_normal_flux, scratch.exterior_normal_flux, scratch.correction);
+      flux_into(interior_trace, exterior_trace, operators.normal, scratch.interior_normal_flux,
+                scratch.exterior_normal_flux, scratch.correction);
     } else {
       scratch.correction =
-          numerical_flux(scratch.interior_trace, scratch.exterior_trace, operators.normal,
+          numerical_flux(interior_trace, exterior_trace, operators.normal,
                          scratch.interior_normal_flux, scratch.exterior_normal_flux);
     }
     if (scratch.correction.size() != fields) {
@@ -417,23 +421,22 @@ struct LinearDG<Dimension>::Impl {
     const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
     const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
-      if (interior_nodal) {
-        gather_trace(scratch.interior_trace, interior_nodal->nodes[sample], cell);
-      } else {
-        interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
-      }
-      if (face.is_boundary()) {
-        std::ranges::copy(scratch.interior_trace, scratch.exterior_trace.begin());
-        if (boundary_state) {
-          boundary_state(scratch.interior_trace, operators.normal, scratch.exterior_trace);
-        }
-      } else if (exterior_nodal) {
-        gather_trace(scratch.exterior_trace, exterior_nodal->nodes[sample], neighbor);
-      } else {
-        interpolate_trace(scratch.exterior_trace, face.exterior->trace, sample, neighbor);
+      const auto interior =
+          interior_nodal
+              ? nodal_trace(cell, interior_nodal->nodes[sample], fields)
+              : interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
+      auto exterior = interior;
+      if (!face.is_boundary()) {
+        exterior = exterior_nodal ? nodal_trace(neighbor, exterior_nodal->nodes[sample], fields)
+                                  : interpolate_trace(scratch.exterior_trace, face.exterior->trace,
+                                                      sample, neighbor);
+      } else if (boundary_state) {
+        std::ranges::copy(interior, scratch.exterior_trace.begin());
+        boundary_state(interior, operators.normal, scratch.exterior_trace);
+        exterior = scratch.exterior_trace;
       }
 
-      set_face_flux_correction(operators, scratch);
+      set_face_flux_correction(operators, interior, exterior, scratch);
       if (interior_nodal) {
         const auto column = columns[interior_nodal->nodes[sample]];
         for (std::size_t equation = 0; equation < fields; ++equation) {

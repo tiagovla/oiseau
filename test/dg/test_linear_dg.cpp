@@ -143,6 +143,33 @@ TEST(test_linear_dg, passes_both_normal_fluxes_to_the_policy_and_lifts_its_corre
   }
 }
 
+TEST(test_linear_dg, nodal_flux_reads_both_traces_directly_from_the_state) {
+  const auto interval = mesh::get_cell_type(mesh::CellKind::Interval);
+  mesh::Mesh mesh{mesh::Topology({{0, 1}, {1, 2}}, {interval, interval}),
+                  mesh::Geometry({0, 1, 2}, 1)};
+  using DG = dg::solver::LinearDG1D;
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  DG::State state;
+  std::size_t shared_traces = 0;
+  const auto flux = [&](auto interior, auto exterior, const auto& normal, auto, auto, auto out) {
+    if (interior[0] == 1.0) {
+      const auto& values = state.groups.front();
+      const auto* left = &values(0, 1, 0);
+      const auto* right = &values(1, 0, 0);
+      EXPECT_EQ(interior.data(), normal[0] > 0 ? left : right);
+      EXPECT_EQ(exterior.data(), normal[0] > 0 ? right : left);
+      ++shared_traces;
+    }
+    out[0] = normal[0] * interior[0];
+  };
+  const DG solver(mesh, {1, 1}, equations, DG::Policies{.flux_into = flux});
+  state = solver.zero_state();
+  state.groups[0](0, 1, 0) = state.groups[0](1, 0, 0) = 1.0;
+  solver.rhs(state);
+  EXPECT_EQ(shared_traces, 2u);
+}
+
 TEST(test_linear_dg, rejects_flux_with_the_wrong_number_of_fields) {
   auto mesh = interval_mesh();
   const dg::Field u{"u"};
