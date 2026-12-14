@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -532,6 +533,27 @@ TEST(test_linear_dg, internal_advection_flux_conserves_mass_and_dissipates_only_
     EXPECT_NEAR(mass_rate, 0., 1e-13);
     EXPECT_NEAR(energy_rate, -2. * speed, 1e-13);
   }
+}
+
+TEST(test_linear_dg, increasing_order_resolves_the_derivative_of_a_smooth_field) {
+  auto mesh = interval_mesh();
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dt(u) == -dx(u)});
+  double previous = 1.;
+  for (unsigned order : {2u, 4u, 6u, 8u}) {
+    const dg::solver::LinearDG1D solver(mesh, {order}, equations, [](const auto&) { return 1.; });
+    const auto state = solver.initial_state(u, [](double x) { return std::sin(x); });
+    const auto derivative = solver.rhs(state);
+    const auto& nodes = solver.space().element_groups().front().nodes;
+    double error = 0.;
+    for (std::size_t i = 0; i <= order; ++i) {
+      error =
+          std::max(error, std::abs(derivative.groups.front()(0, i, 0) + std::cos(nodes(0, i, 0))));
+    }
+    EXPECT_LT(error, previous);
+    previous = error;
+  }
+  EXPECT_LT(previous, 1e-6);
 }
 
 TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
