@@ -89,10 +89,10 @@ struct CavitySimulation {
   CavitySimulation(unsigned order, std::size_t divisions)
       : grid(make_square_cavity_mesh(divisions)),
         space(grid, order),
-        integration(grid, space),
+        integration(space),
         equations({ez, hx, hy}, {dg::dt(ez) == dg::dx(hy) - dg::dy(hx), dg::dt(hx) == -dg::dy(ez),
                                  dg::dt(hy) == dg::dx(ez)}),
-        solver(grid, space, equations,
+        solver(space, equations,
                Solver::Policies{.flux = tm_upwind_flux, .boundary_state = pec_wall}),
         initial(solver.initial_state(ez, [](double x, double y) {
           return std::sin(std::numbers::pi * x) * std::sin(std::numbers::pi * y);

@@ -85,7 +85,7 @@ void BM_MaxwellCavity2D(benchmark::State& state) {
       {ez, hx, hy},
       {dg::dt(ez) == dg::dx(hy) - dg::dy(hx), dg::dt(hx) == -dg::dy(ez), dg::dt(hy) == dg::dx(ez)});
   using Solver = dg::solver::LinearDG2D;
-  const Solver solver(grid, space, equations,
+  const Solver solver(space, equations,
                       Solver::Policies{.flux = tm_upwind_flux, .boundary_state = pec_wall});
   const auto initial = solver.initial_state(ez, [](double x, double y) {
     return std::sin(std::numbers::pi * x / 2.0) * std::sin(std::numbers::pi * y);
