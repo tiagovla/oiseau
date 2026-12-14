@@ -56,8 +56,9 @@ class Connectivity {
    * count.
    */
   explicit Connectivity(const mesh::Mesh& mesh);
+  Connectivity(const mesh::Mesh&&) = delete;
 
-  /** @return A const reference to the source mesh. */
+  /** @return The borrowed source mesh. Keep it alive and rebuild after topology edits. */
   const mesh::Mesh& mesh() const { return m_mesh; }
 
   /**

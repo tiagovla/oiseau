@@ -73,8 +73,9 @@ class Geometry {
    * @throws std::out_of_range If a cell references a missing mesh vertex.
    */
   explicit Geometry(const mesh::Mesh& mesh);
+  Geometry(const mesh::Mesh&&) = delete;
 
-  /** @brief Returns the source mesh. */
+  /** @brief Returns the borrowed source mesh. Keep it alive and rebuild after mesh edits. */
   const mesh::Mesh& mesh() const { return m_mesh; }
   /**
    * @brief Checks whether geometric data exists for a mesh cell.

@@ -20,6 +20,7 @@ namespace oiseau::dg {
 /**
  * @brief Stores discontinuous Galerkin nodes grouped by cell kind and order.
  * @details The mesh is referenced, not copied, and must outlive this space.
+ * Keep the mesh stationary and rebuild this space and its solvers after mesh edits.
  */
 class Space {
  public:
@@ -57,6 +58,8 @@ class Space {
    * @throws std::out_of_range If a cell references a missing mesh vertex.
    */
   Space(const mesh::Mesh& mesh, unsigned order);
+  Space(const mesh::Mesh&&, unsigned) = delete;
+  Space(const mesh::Mesh&&, const std::vector<unsigned>&) = delete;
   Space(Space&& V) = default;
   ~Space() = default;
   Space& operator=(const Space& V) = delete;

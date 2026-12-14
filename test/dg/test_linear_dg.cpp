@@ -11,6 +11,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #include <xtensor-blas/xlinalg.hpp>
@@ -218,6 +219,10 @@ TEST(test_linear_dg, validates_problem_inputs) {
   EXPECT_THROW(DG(mesh, {1}, valid, policies), std::invalid_argument);
 }
 
+static_assert(!std::is_constructible_v<dg::Space, mesh::Mesh&&, unsigned>);
+static_assert(!std::is_constructible_v<dg::solver::LinearDG1D, dg::Space&&, dg::EquationSystem,
+                                       dg::solver::LinearDG1D::Policies>);
+
 TEST(test_linear_dg, borrows_the_space_and_checks_its_mesh_dimension) {
   const auto mesh = interval_mesh();
   const dg::Space space(mesh, 2);
@@ -225,7 +230,8 @@ TEST(test_linear_dg, borrows_the_space_and_checks_its_mesh_dimension) {
   const dg::EquationSystem equations({u}, {dt(u) == -dx(u)});
   const auto speed = [](const auto&) { return 1.0; };
 
-  const dg::solver::LinearDG1D solver(space, equations, speed);
+  dg::solver::LinearDG1D original(space, equations, speed);
+  const auto solver = std::move(original);
   EXPECT_EQ(&solver.space(), &space);
   EXPECT_EQ(&solver.space().mesh(), &mesh);
   EXPECT_THROW(dg::solver::LinearDG2D(space, equations, speed), std::invalid_argument);

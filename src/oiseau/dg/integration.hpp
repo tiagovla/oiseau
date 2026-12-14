@@ -24,7 +24,8 @@ namespace oiseau::dg {
 /**
  * @brief Precomputed volume and face integration operators for affine 1D, 2D, and 3D DG cells.
  * @details The rules follow the supplied Space cell groups and can be reused by
- * different equation systems on the same space.
+ * different equation systems on the same space. Rules own their data and can outlive
+ * construction inputs. Rebuild after mesh edits. Cell references borrow this Integration.
  */
 class Integration {
  public:

@@ -40,6 +40,8 @@ enum class FaceIntegration {
  * optional boundary ghost-state policy are supplied separately.
  *
  * When supplying a Space, keep it and its source mesh alive for the solver lifetime.
+ * Orders-based constructors own their Space and borrow the mesh. Do not move or edit
+ * borrowed inputs. Callback spans and material references are valid during the call only.
  * A `State` stores fields in the order returned by `equations().fields()`.
  * @tparam Dimension Spatial dimension, from 1 to 3.
  */
@@ -132,6 +134,13 @@ class LinearDG {
   LinearDG(const Space& space, EquationSystem equations, NumericalFlux numerical_flux,
            BoundaryState boundary_state = {},
            FaceIntegration face_integration = FaceIntegration::Quadrature);
+  // A borrowed space must have a stable address for the lifetime of the solver.
+  LinearDG(const Space&&, EquationSystem, Policies) = delete;
+  LinearDG(const Space&&, const Problem&, Policies) = delete;
+  LinearDG(const Space&&, EquationSystem, WaveSpeed, BoundaryState = {},
+           FaceIntegration = FaceIntegration::Quadrature) = delete;
+  LinearDG(const Space&&, EquationSystem, NumericalFlux, BoundaryState = {},
+           FaceIntegration = FaceIntegration::Quadrature) = delete;
   ~LinearDG();
 
   LinearDG(const LinearDG&) = delete;
