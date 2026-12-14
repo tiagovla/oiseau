@@ -140,7 +140,7 @@ class GMSHFile {
   GMSHFile(MeshFormatSection&& mesh_format_section, PhysicalNamesSection&& physical_names_section,
            EntitiesSection&& entities_section, NodesSection&& nodes_section,
            ElementSection&& elements_section)
-      : mesh_format_section(std::move(mesh_format_section)),
+      : mesh_format_section(mesh_format_section),
         physical_names_section(std::move(physical_names_section)),
         entities_section(std::move(entities_section)),
         nodes_section(std::move(nodes_section)),
