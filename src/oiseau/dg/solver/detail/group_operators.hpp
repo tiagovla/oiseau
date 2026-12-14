@@ -12,6 +12,7 @@
 #include <span>
 #include <vector>
 #include <xtensor-blas/xblas.hpp>
+#include <xtensor/containers/xtensor.hpp>
 
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/solver/detail/material_map.hpp"
@@ -37,6 +38,8 @@ struct PackedCell {
 template <std::size_t Dimension>
 class GroupOperators {
  public:
+  using Matrix = xt::xtensor<double, 2>;
+
   // Stack the transposed differentiation matrices and nodal lifts shared by each group.
   GroupOperators(const Space::ElementGroup& group, const Integration& integration,
                  bool collocate_faces, const MaterialMap& materials)
@@ -54,7 +57,7 @@ class GroupOperators {
       for (const auto node : faces[f]->nodes) columns[node] = samples++;
     }
 
-    m_matrix = Integration::Matrix::from_shape({samples, nodes});
+    m_matrix = Matrix::from_shape({samples, nodes});
     fill_derivative_rows(m_matrix, *first.reference);
     auto* lift = m_matrix.data() + Dimension * nodes * nodes;
     for (const auto* face : faces) {
@@ -64,7 +67,7 @@ class GroupOperators {
 
   std::size_t stride() const { return m_matrix.shape()[0]; }
 
-  PackedCell packed_cell(Integration::Matrix& buffer, std::size_t cell, std::size_t fields) const {
+  PackedCell packed_cell(Matrix& buffer, std::size_t cell, std::size_t fields) const {
     return {buffer.data() + cell * fields * stride(), stride(), m_matrix.shape()[1]};
   }
 
@@ -72,10 +75,10 @@ class GroupOperators {
 
   // Differentiate each reference flux component along its axis and sum at the test node.
   // Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
-  void apply(const Integration::Matrix& packed, Integration::Matrix& derivative) const {
+  void apply(const Matrix& packed, xt::xarray<double>& derivative) const {
     const auto nodes = derivative.shape()[1];
     const auto fields = derivative.shape()[2];
-    auto result = Integration::Matrix::from_shape({packed.shape()[0], nodes});
+    auto result = Matrix::from_shape({packed.shape()[0], nodes});
     xt::blas::gemm(packed, m_matrix, result, false, false, -1.0);
     // Accumulate into [cell, node, field] to preserve any direct quadrature contributions.
     for (std::size_t cell = 0; cell < derivative.shape()[0]; ++cell) {
@@ -122,8 +125,7 @@ class GroupOperators {
     return faces;
   }
 
-  static void fill_derivative_rows(Integration::Matrix& matrix,
-                                   const Integration::ReferenceRule& reference) {
+  static void fill_derivative_rows(Matrix& matrix, const Integration::ReferenceRule& reference) {
     const auto nodes = matrix.shape()[1];
     const std::array derivatives = {&reference.derivative_r, &reference.derivative_s,
                                     &reference.derivative_t};
@@ -138,7 +140,7 @@ class GroupOperators {
 
   std::span<const std::size_t> m_cells;
   const MaterialMap& m_materials;
-  Integration::Matrix m_matrix;                          // [volume or face sample, test node]
+  Matrix m_matrix;                                       // [volume or face sample, test node]
   std::vector<std::vector<std::size_t>> m_face_columns;  // [local face][volume node]
 };
 

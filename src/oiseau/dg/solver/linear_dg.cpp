@@ -38,7 +38,7 @@ using detail::PackedCell;
 template <std::size_t Dimension>
 struct LinearDG<Dimension>::Workspace::Data {
   using GroupOperators = detail::GroupOperators<Dimension>;
-  using Matrix = Integration::Matrix;
+  using Matrix = typename GroupOperators::Matrix;
 
   Data(std::span<const GroupOperators> groups, std::size_t fields, bool retain)
       : scratch(fields), groups(groups), buffers(groups.size()), retain(retain) {}
