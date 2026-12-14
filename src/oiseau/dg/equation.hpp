@@ -10,12 +10,14 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/material.hpp"
 
 namespace oiseau::dg {
 
@@ -31,6 +33,7 @@ struct LinearTerm {
   Field field;
   Derivative derivative = Derivative::Time;
   double coefficient = 0.0;
+  std::optional<Parameter> parameter{};
 };
 
 /// A linear combination of scalar fields and their first derivatives.
@@ -52,6 +55,7 @@ class LinearExpression {
   friend LinearExpression operator+(LinearExpression&& lhs, const LinearExpression& rhs);
   friend LinearExpression operator-(LinearExpression lhs, const LinearExpression& rhs);
   friend LinearExpression operator-(LinearExpression expression);
+  friend LinearExpression operator*(Parameter, DifferentialTerm);
   friend LinearExpression operator*(double coefficient, LinearExpression expression);
 };
 
@@ -95,6 +99,15 @@ inline LinearExpression operator-(LinearExpression lhs, const LinearExpression& 
 
 inline LinearExpression operator-(DifferentialTerm term) {
   return -LinearExpression(std::move(term));
+}
+
+inline LinearExpression operator*(Parameter parameter, DifferentialTerm term) {
+  if (term.derivative != Derivative::Time) {
+    throw std::invalid_argument("Material parameters require a time derivative");
+  }
+  LinearExpression expression(std::move(term));
+  expression.m_terms.front().parameter = std::move(parameter);
+  return expression;
 }
 
 inline LinearExpression operator*(double coefficient, LinearExpression expression) {
@@ -199,6 +212,20 @@ class EquationSystem {
                                 "' that is not declared in the system");
   }
 
+  /// One optional material coefficient per field, in state order.
+  std::vector<std::optional<Parameter>> time_parameters() const {
+    std::vector<std::optional<Parameter>> parameters(m_fields.size());
+    for (const auto& equation : m_equations) {
+      for (const auto& term : equation.terms) {
+        if (term.parameter && term.coefficient != 0.0) {
+          parameters[field_index(term.field)] = term.parameter;
+        }
+      }
+    }
+    return parameters;
+  }
+
+  /// Symbolic time factors are applied separately to the assembled cell residual.
   /// Coefficient in the conservative flux for `derivative` in this equation.
   double flux_coefficient(const Field& equation_field, Derivative derivative,
                           const Field& flux_field) const {
@@ -243,6 +270,9 @@ class EquationSystem {
       for (const auto& term : equation.terms) {
         if (!std::isfinite(term.coefficient)) {
           throw std::invalid_argument("Equation coefficient must be finite");
+        }
+        if (term.parameter && term.derivative != Derivative::Time) {
+          throw std::invalid_argument("Material parameters require a time derivative");
         }
         (void)field_index(term.field);
         if (term.derivative == Derivative::Time && term.coefficient != 0.0) {
