@@ -173,11 +173,12 @@ struct LinearDG<Dimension>::Impl {
       if (!cell.has_group()) continue;
       const auto values = StateLayout::nodal_values(state, cell, fields);
       auto& derivative = output.groups[cell.group_index];
+      const auto group_cell_count = derivative.shape()[0];
       const auto& group = group_operators[cell.group_index];
       auto& buffer = buffers[cell.group_index];
       if (!buffer) {
         // Unused nodal columns on quadrature faces must contribute zero.
-        buffer.emplace(xt::zeros<double>({derivative.shape()[0] * fields, group.stride()}));
+        buffer.emplace(xt::zeros<double>({group_cell_count * fields, group.stride()}));
       }
       const auto packed = group.packed_cell(*buffer, cell.group_cell_index, fields);
       const auto cell_derivative = StateLayout::cell_derivative(output, cell, fields);
@@ -190,7 +191,9 @@ struct LinearDG<Dimension>::Impl {
                             StateLayout::nodal_values(state, neighbor, fields), cell_derivative,
                             scratch, packed, group.face_columns(face_index));
       }
-      if (cell.group_cell_index + 1 == derivative.shape()[0]) {
+
+      const bool group_complete = cell.group_cell_index + 1 == group_cell_count;
+      if (group_complete) {
         group.apply(*buffer, derivative);
         buffer.reset();
       }
