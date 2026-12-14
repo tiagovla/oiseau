@@ -21,10 +21,8 @@
 #include <xtensor/core/xtensor_forward.hpp>
 #include <xtensor/generators/xbuilder.hpp>
 
-#include "oiseau/dg/connectivity.hpp"
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
-#include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -71,32 +69,21 @@ struct LinearDG<Dimension>::Impl {
 
   std::shared_ptr<Space> owned_space;
   const Space* space = nullptr;
-  Connectivity connectivity;
-  Geometry geometry;
   Integration integration;
   EquationSystem equations;
-  NumericalFlux numerical_flux;
-  InPlaceFlux flux_into;
-  BoundaryState boundary_state;
-  FaceIntegration face_integration;
+  Policies policies;
   std::array<std::vector<std::vector<double>>, Dimension> flux_matrices;
   std::vector<CellFluxOperators> normal_flux_operators;
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
   Impl(mesh::Mesh& mesh, std::shared_ptr<Space> owned, const Space* input_space,
-       EquationSystem input_equations, Policies policies)
+       EquationSystem input_equations, Policies input_policies)
       : owned_space(std::move(owned)),
         space(owned_space ? owned_space.get() : input_space),
-        connectivity(check_mesh_dimension(mesh)),
-        geometry(mesh),
-        integration(mesh, *space, connectivity, geometry),
+        integration(check_mesh_dimension(mesh), *space),
         equations(std::move(input_equations)),
-        numerical_flux(std::move(policies.numerical_flux)),
-        flux_into(std::move(policies.flux_into)),
-        boundary_state(std::move(policies.boundary_state)),
-        face_integration(policies.collocate_faces ? FaceIntegration::Nodal
-                                                  : FaceIntegration::Quadrature) {
+        policies(std::move(input_policies)) {
     validate_solver_inputs();
     initialize_flux_matrices();
     initialize_normal_flux_operators();
@@ -113,7 +100,7 @@ struct LinearDG<Dimension>::Impl {
 
   // Require one flux policy and reject nonzero derivatives along missing axes.
   void validate_solver_inputs() const {
-    if (static_cast<bool>(numerical_flux) == static_cast<bool>(flux_into)) {
+    if (static_cast<bool>(policies.numerical_flux) == static_cast<bool>(policies.flux_into)) {
       throw std::invalid_argument("LinearDG requires exactly one numerical flux policy");
     }
 
@@ -182,7 +169,7 @@ struct LinearDG<Dimension>::Impl {
   std::vector<const Integration::NodalFaceRule*> group_nodal_faces(const Space::ElementGroup& group,
                                                                    std::size_t face_count) const {
     std::vector<const Integration::NodalFaceRule*> faces(face_count, nullptr);
-    if (face_integration == FaceIntegration::Quadrature) return faces;
+    if (!policies.collocate_faces) return faces;
 
     // A mixed-order interface can require quadrature on only some cells of the group.
     for (const auto index : group.cell_indices) {
@@ -394,10 +381,10 @@ struct LinearDG<Dimension>::Impl {
     if (nodal) return nodal_trace(neighbor, nodal->nodes[sample], interior.size());
     if (!face.is_boundary())
       return interpolate_trace(trace, face.exterior->trace, sample, neighbor);
-    if (!boundary_state) return interior;
+    if (!policies.boundary_state) return interior;
 
     std::ranges::copy(interior, trace.begin());
-    boundary_state(interior, normal, trace);
+    policies.boundary_state(interior, normal, trace);
     return trace;
   }
 
@@ -419,13 +406,14 @@ struct LinearDG<Dimension>::Impl {
       scratch.interior_normal_flux[equation] = interior_flux;
       scratch.exterior_normal_flux[equation] = exterior_flux;
     }
-    if (flux_into) {
-      flux_into(interior_trace, exterior_trace, operators.normal, scratch.interior_normal_flux,
-                scratch.exterior_normal_flux, scratch.correction);
+    if (policies.flux_into) {
+      policies.flux_into(interior_trace, exterior_trace, operators.normal,
+                         scratch.interior_normal_flux, scratch.exterior_normal_flux,
+                         scratch.correction);
     } else {
       scratch.correction =
-          numerical_flux(interior_trace, exterior_trace, operators.normal,
-                         scratch.interior_normal_flux, scratch.exterior_normal_flux);
+          policies.numerical_flux(interior_trace, exterior_trace, operators.normal,
+                                  scratch.interior_normal_flux, scratch.exterior_normal_flux);
     }
     if (scratch.correction.size() != fields) {
       throw std::invalid_argument("Numerical flux must return one value per equation field");
@@ -454,8 +442,7 @@ struct LinearDG<Dimension>::Impl {
                            std::span<const std::size_t> columns) const {
     const auto fields = scratch.interior_trace.size();
     const auto node_count = cell.node_count;
-    const auto* interior_nodal =
-        face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
+    const auto* interior_nodal = policies.collocate_faces ? face.interior_nodal.get() : nullptr;
     const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
     const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
