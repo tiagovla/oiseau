@@ -46,7 +46,7 @@ class Connectivity {
 
   /**
    * @brief Calculates mesh adjacency and builds DG face connections.
-   * @details Updates the source topology through
+   * @details Refreshes derived adjacency through
    * @c Topology::calculate_connectivity(). Rebuild after changing the mesh topology.
    * @param mesh Source mesh. It must outlive this object.
    * @throws std::invalid_argument If the mesh dimension is outside 1 through 3 or its connectivity
@@ -55,7 +55,7 @@ class Connectivity {
    * @throws std::runtime_error If the topology's adjacency counts differ from the cell's face
    * count.
    */
-  explicit Connectivity(mesh::Mesh& mesh);
+  explicit Connectivity(const mesh::Mesh& mesh);
 
   /** @return A const reference to the source mesh. */
   const mesh::Mesh& mesh() const { return m_mesh; }

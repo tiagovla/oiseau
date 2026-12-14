@@ -63,6 +63,22 @@ TEST(test_dg_connectivity, mixed_cells_store_both_directions_of_a_reversed_share
   EXPECT_EQ(triangle_to_quad.vertex_permutation, (std::vector<std::size_t>{1, 0}));
 }
 
+TEST(test_dg_connectivity, rebuilds_const_adjacency_after_edits_through_a_retained_view) {
+  Mesh mesh{Topology({{0, 1}, {1, 2}}, {CellKind::Interval, CellKind::Interval}),
+            Geometry({0, 1, 2, 3}, 1)};
+  auto cells = mesh.topology().conn();
+  const auto& source = std::as_const(mesh);
+  const Connectivity original(source);
+  EXPECT_EQ(original.faces(0)[1].neighbor_cell, 1u);
+
+  cells[1] = {2, 3};
+  const Connectivity rebuilt(source);
+  EXPECT_TRUE(rebuilt.faces(0)[1].is_boundary());
+  EXPECT_EQ(source.topology().e_to_e()[0][1], 0u);
+  EXPECT_EQ(source.topology().e_to_f()[0][1], 1u);
+  EXPECT_EQ(original.faces(0)[1].neighbor_cell, 1u);
+}
+
 TEST(test_dg_connectivity, aligned_shared_edges_keep_the_vertex_order) {
   auto mesh = mixed_mesh({4, 1, 2});
   const Connectivity connectivity(mesh);

@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <span>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 #include "oiseau/mesh/cell.hpp"
@@ -75,8 +74,8 @@ std::vector<std::size_t> vertex_permutation(const std::vector<std::size_t>& loca
 
 }  // namespace
 
-Connectivity::Connectivity(mesh::Mesh& mesh) : m_mesh(mesh) {
-  auto& topology = mesh.topology();
+Connectivity::Connectivity(const mesh::Mesh& mesh) : m_mesh(mesh) {
+  const auto& topology = mesh.topology();
   const auto dimension = topology.dimension();
   if (dimension < 1 || dimension > 3) {
     throw std::invalid_argument("Connectivity supports meshes with dimensions 1 through 3");
@@ -85,7 +84,7 @@ Connectivity::Connectivity(mesh::Mesh& mesh) : m_mesh(mesh) {
             topology.n_cells());
   topology.calculate_connectivity();
 
-  const auto cell_types = std::as_const(topology).cell_types();
+  const auto cell_types = topology.cell_types();
   const auto connectivity = topology.conn();
   const auto cell_neighbors = topology.e_to_e();
   const auto neighbor_faces = topology.e_to_f();
