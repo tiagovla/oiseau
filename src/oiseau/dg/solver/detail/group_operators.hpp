@@ -89,7 +89,7 @@ class GroupOperators {
 
   static void apply_quadrature_lift(const Integration::FaceRule& face, std::size_t sample,
                                     std::span<const double> correction, std::size_t node_count,
-                                    double* derivative) {
+                                    std::span<double> derivative) {
     const auto fields = correction.size();
     const auto* lift = face.interior->lift.data() + sample * node_count;
     for (std::size_t test = 0; test < node_count; ++test) {

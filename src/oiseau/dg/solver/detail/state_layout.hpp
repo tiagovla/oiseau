@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <xtensor/containers/xarray.hpp>
@@ -102,6 +103,13 @@ class StateLayout {
     const auto node_count = group.shape()[1];
     return {.data = group.data() + cell.group_cell_index * node_count * fields,
             .node_count = node_count};
+  }
+
+  static std::span<double> cell_derivative(State& output, const Integration::CellRule& cell,
+                                           std::size_t fields) {
+    auto& group = output.groups[cell.group_index];
+    const auto size = group.shape()[1] * fields;
+    return {group.data() + cell.group_cell_index * size, size};
   }
 
  private:

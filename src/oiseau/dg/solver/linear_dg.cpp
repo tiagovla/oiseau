@@ -129,7 +129,7 @@ struct LinearDG<Dimension>::Impl {
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
   void add_face_derivative(const Integration::FaceRule& face,
                            const typename LinearFlux::FaceFluxOperators& operators,
-                           NodalValues cell, NodalValues neighbor, double* derivative,
+                           NodalValues cell, NodalValues neighbor, std::span<double> derivative,
                            FaceScratch& scratch, const PackedCell& packed,
                            std::span<const std::size_t> columns) const {
     const auto fields = scratch.interior_trace.size();
@@ -180,15 +180,15 @@ struct LinearDG<Dimension>::Impl {
         buffer.emplace(xt::zeros<double>({derivative.shape()[0] * fields, group.stride()}));
       }
       const auto packed = group.packed_cell(*buffer, cell.group_cell_index, fields);
-      auto* out = derivative.data() + cell.group_cell_index * values.node_count * fields;
+      const auto cell_derivative = StateLayout::cell_derivative(output, cell, fields);
       pack_volume_flux(cell, values, fields, packed);
 
       for (std::size_t face_index = 0; face_index < cell.faces.size(); ++face_index) {
         const auto& face = cell.faces[face_index];
         const auto& neighbor = face.is_boundary() ? cell : integration.cell(face.neighbor_cell);
         add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
-                            StateLayout::nodal_values(state, neighbor, fields), out, scratch,
-                            packed, group.face_columns(face_index));
+                            StateLayout::nodal_values(state, neighbor, fields), cell_derivative,
+                            scratch, packed, group.face_columns(face_index));
       }
       if (cell.group_cell_index + 1 == derivative.shape()[0]) {
         group.apply(*buffer, derivative);
