@@ -159,6 +159,21 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  void assemble_faces(std::size_t cell_index, const Integration::CellRule& cell, const State& state,
+                      NodalValues values, std::span<double> derivative, const PackedCell& packed,
+                      FaceScratch& scratch) const {
+    const auto& group = group_operators[cell.group_index];
+    const auto fields = scratch.interior_trace.size();
+    for (const auto [face_index, face] : std::views::enumerate(cell.faces)) {
+      const auto neighbor =
+          face.is_boundary()
+              ? values
+              : StateLayout::nodal_values(state, integration.cell(face.neighbor_cell), fields);
+      add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
+                          neighbor, derivative, scratch, packed, group.face_columns(face_index));
+    }
+  }
+
   // Assemble the time derivative from volume and face contributions without advancing time.
   State rhs(const State& state) const {
     layout.validate(state);
@@ -181,14 +196,9 @@ struct LinearDG<Dimension>::Impl {
       }
       const auto packed = group.packed_cell(*buffer, cell.group_cell_index, fields);
       const auto cell_derivative = StateLayout::cell_derivative(output, cell, fields);
-      pack_volume_flux(cell, values, fields, packed);
 
-      for (const auto [face_index, face] : std::views::enumerate(cell.faces)) {
-        const auto& neighbor = face.is_boundary() ? cell : integration.cell(face.neighbor_cell);
-        add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
-                            StateLayout::nodal_values(state, neighbor, fields), cell_derivative,
-                            scratch, packed, group.face_columns(face_index));
-      }
+      pack_volume_flux(cell, values, fields, packed);
+      assemble_faces(cell_index, cell, state, values, cell_derivative, packed, scratch);
 
       const bool group_complete = cell.group_cell_index + 1 == group_cell_count;
       if (group_complete) {
