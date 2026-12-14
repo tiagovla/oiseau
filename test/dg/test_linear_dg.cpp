@@ -127,7 +127,11 @@ TEST(test_linear_dg, dielectric_interface_transmits_a_right_going_wave) {
     const DG solver(space, problem, {.flux = flux, .collocate_faces = nodal});
     auto state = solver.zero_state();
     xt::view(state.groups[0], 0, xt::all(), xt::all()).fill(1.0);
-    const auto rhs = solver.rhs(state);
+    auto workspace = solver.make_workspace();
+    auto rhs = solver.zero_state();
+    solver.rhs(state, rhs, workspace);
+    solver.rhs(state, rhs, workspace);
+    EXPECT_EQ(rhs.groups, solver.rhs(state).groups);
     // For linear elements the cell average is the mean of the endpoint values.
     const auto mean = [&](std::size_t cell, std::size_t field) {
       const auto& values = rhs.groups[0];
@@ -451,6 +455,19 @@ TEST(test_linear_dg, accumulates_nodal_and_quadrature_lifts_for_interleaved_orde
   const dg::solver::LinearDG1D nodal(space, equations, flux, {},
                                      dg::solver::FaceIntegration::Nodal);
   const auto state = nodal.initial_state(u, [](double x) { return x * x; });
+  auto workspace = nodal.make_workspace();
+  auto output = nodal.zero_state();
+  EXPECT_THROW(nodal.rhs(output, output, workspace), std::invalid_argument);
+  EXPECT_THROW(quadrature.rhs(state, output, workspace), std::invalid_argument);
+  dg::solver::State empty;
+  EXPECT_THROW(nodal.rhs(state, empty, workspace), std::invalid_argument);
+  auto moved = std::move(workspace);
+  EXPECT_THROW(nodal.rhs(state, output, workspace), std::invalid_argument);
+  nodal.rhs(state, output, moved);
+  EXPECT_EQ(output.groups, nodal.rhs(state).groups);
+  const auto zero = nodal.zero_state();
+  nodal.rhs(zero, output, moved);
+  EXPECT_EQ(output.groups, nodal.rhs(zero).groups);
   const auto expected = quadrature.rhs(state);
   const auto actual = nodal.rhs(state);
   for (std::size_t g = 0; g < actual.groups.size(); ++g) {

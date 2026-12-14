@@ -36,6 +36,38 @@ using detail::NodalValues;
 using detail::PackedCell;
 
 template <std::size_t Dimension>
+struct LinearDG<Dimension>::Workspace::Data {
+  using GroupOperators = detail::GroupOperators<Dimension>;
+  using Matrix = Integration::Matrix;
+
+  Data(std::span<const GroupOperators> groups, std::size_t fields, bool retain)
+      : scratch(fields), groups(groups), buffers(groups.size()), retain(retain) {}
+
+  PackedCell packed_cell(const Integration::CellRule& cell, std::size_t count) {
+    const auto& group = groups[cell.group_index];
+    const auto fields = scratch.interior_trace.size();
+    auto& buffer = buffers[cell.group_index];
+    if (!buffer) {
+      // Unused nodal columns on quadrature faces must contribute zero. The sampling
+      // pattern is fixed for this solver, so those columns are never overwritten.
+      buffer.emplace(xt::zeros<double>({count * fields, group.stride()}));
+    }
+    return group.packed_cell(*buffer, cell.group_cell_index, fields);
+  }
+
+  void apply_group(std::size_t index, xt::xarray<double>& derivative) {
+    auto& buffer = buffers[index];
+    groups[index].apply(*buffer, derivative);
+    if (!retain) buffer.reset();
+  }
+
+  FaceScratch scratch;
+  std::span<const GroupOperators> groups;
+  std::vector<std::optional<Matrix>> buffers;
+  bool retain;
+};
+
+template <std::size_t Dimension>
 struct LinearDG<Dimension>::Impl {
   using GroupOperators = detail::GroupOperators<Dimension>;
   using LinearFlux = detail::LinearFlux<Dimension, Policies>;
@@ -181,43 +213,10 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  // Keep callbacks in mesh order. Only interleaved groups need simultaneous buffers.
-  class Workspace {
-   public:
-    Workspace(std::span<const GroupOperators> groups, std::size_t fields)
-        : scratch(fields), m_groups(groups), m_fields(fields), m_buffers(groups.size()) {}
-
-    PackedCell packed_cell(const Integration::CellRule& cell, std::size_t group_cell_count) {
-      const auto& group = m_groups[cell.group_index];
-      auto& buffer = m_buffers[cell.group_index];
-      if (!buffer) {
-        // Unused nodal columns on quadrature faces must contribute zero.
-        buffer.emplace(xt::zeros<double>({group_cell_count * m_fields, group.stride()}));
-      }
-      return group.packed_cell(*buffer, cell.group_cell_index, m_fields);
-    }
-
-    void apply_group(std::size_t index, Integration::Matrix& derivative) {
-      auto& buffer = m_buffers[index];
-      m_groups[index].apply(*buffer, derivative);
-      buffer.reset();
-    }
-
-    FaceScratch scratch;
-
-   private:
-    std::span<const GroupOperators> m_groups;
-    std::size_t m_fields;
-    std::vector<std::optional<Integration::Matrix>> m_buffers;
-  };
-
-  // Assemble the time derivative from volume and face contributions without advancing time.
-  State rhs(const State& state) const {
-    layout.validate(state);
-    auto output = layout.zero_state();
+  // Assemble the time derivative without advancing time. Keep callbacks in mesh order.
+  // Only interleaved groups need simultaneous buffers for a single evaluation.
+  void assemble(const State& state, State& output, typename Workspace::Data& workspace) const {
     const auto fields = equations.fields().size();
-    Workspace workspace(group_operators, fields);
-
     for (const auto [cell_index, cell] : std::views::enumerate(integration.cells())) {
       if (!cell.has_group()) continue;
 
@@ -235,7 +234,6 @@ struct LinearDG<Dimension>::Impl {
         workspace.apply_group(cell.group_index, group_derivative);
       }
     }
-    return output;
   }
 };
 
@@ -346,8 +344,42 @@ void LinearDG<Dimension>::set_initial_condition(State& state, const Field& field
 }
 
 template <std::size_t Dimension>
+LinearDG<Dimension>::Workspace::Workspace(std::unique_ptr<Data> data) : m_data(std::move(data)) {}
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::Workspace::Workspace(Workspace&&) noexcept = default;
+
+template <std::size_t Dimension>
+auto LinearDG<Dimension>::Workspace::operator=(Workspace&&) noexcept -> Workspace& = default;
+
+template <std::size_t Dimension>
+LinearDG<Dimension>::Workspace::~Workspace() = default;
+
+template <std::size_t Dimension>
+auto LinearDG<Dimension>::make_workspace() const -> Workspace {
+  return Workspace(std::make_unique<typename Workspace::Data>(m_impl->group_operators,
+                                                              equations().fields().size(), true));
+}
+
+template <std::size_t Dimension>
+void LinearDG<Dimension>::rhs(const State& input, State& output, Workspace& workspace) const {
+  if (&input == &output) throw std::invalid_argument("RHS input and output must be distinct");
+  if (!workspace.m_data || workspace.m_data->groups.data() != m_impl->group_operators.data()) {
+    throw std::invalid_argument("RHS workspace belongs to a different solver");
+  }
+  m_impl->layout.validate(input);
+  m_impl->layout.validate(output);
+  for (auto& group : output.groups) group.fill(0.0);
+  m_impl->assemble(input, output, *workspace.m_data);
+}
+
+template <std::size_t Dimension>
 auto LinearDG<Dimension>::rhs(const State& state) const -> State {
-  return m_impl->rhs(state);
+  m_impl->layout.validate(state);
+  auto output = zero_state();
+  typename Workspace::Data workspace(m_impl->group_operators, equations().fields().size(), false);
+  m_impl->assemble(state, output, workspace);
+  return output;
 }
 
 template class LinearDG<1>;

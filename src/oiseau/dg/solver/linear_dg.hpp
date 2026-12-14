@@ -160,6 +160,25 @@ class LinearDG {
   [[nodiscard]] State initial_state(const Field& field, const InitialCondition& value) const;
   /** @brief Sets one scalar field by sampling its initial condition at every DG node. */
   void set_initial_condition(State& state, const Field& field, const InitialCondition& value) const;
+  /// Move-only scratch for this solver. Use a separate workspace for each concurrent or nested
+  /// call.
+  class Workspace {
+   public:
+    Workspace(Workspace&&) noexcept;
+    Workspace& operator=(Workspace&&) noexcept;
+    ~Workspace();
+
+   private:
+    friend class LinearDG;
+    struct Data;
+    explicit Workspace(std::unique_ptr<Data> data);
+    std::unique_ptr<Data> m_data;
+  };
+
+  /// Buffers grow on first use. Keep the originating solver alive (moving it is safe).
+  [[nodiscard]] Workspace make_workspace() const;
+  /// Overwrite a distinct, correctly shaped output. A throwing callback may leave partial output.
+  void rhs(const State& input, State& output, Workspace& workspace) const;
   State rhs(const State& state) const;
 
  private:
