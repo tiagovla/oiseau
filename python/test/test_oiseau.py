@@ -17,7 +17,8 @@ def test_linear_advection_preserves_a_constant_state(boundary_state):
     space = Space(mesh, order=1)
     field = Field("u")
     equations = EquationSystem([field], [dt(field) == -dx(field)])
-    solver = LinearDG2D(mesh, space, equations, wave_speed=1.0, boundary_state=boundary_state)
+    solver = LinearDG2D(space, equations, wave_speed=1.0, boundary_state=boundary_state)
+    del space, mesh  # The solver keeps the space alive, and the space retains the mesh.
     initial = solver.initial_state(field, lambda x, y: 2.0)
 
     (values,) = run_rk4(solver, initial, initial_time=0.0, time_step=0.01, steps=1).groups

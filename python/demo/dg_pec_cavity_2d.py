@@ -49,7 +49,7 @@ def main(output=None):
         [ez, hx, hy],
         [dt(ez) == dx(hy) - dy(hx), dt(hx) == -dy(ez), dt(hy) == dx(ez)],
     )
-    cavity = LinearDG2D(mesh, space, equations, wave_speed=1.0, boundary_state=pec_wall)
+    cavity = LinearDG2D(space, equations, wave_speed=1.0, boundary_state=pec_wall)
     initial = cavity.initial_state(ez, lambda x, y: sin(pi * x / 2) * sin(pi * y))
 
     half_period = 2 / sqrt(5)

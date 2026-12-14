@@ -182,8 +182,8 @@ void dg(py::module_& m) {
   py::class_<LinearDG2D>(m, "LinearDG2D")
       .def(
           "__init__",
-          [](LinearDG2D* self, mesh::Mesh& mesh, const Space& space, EquationSystem equations,
-             double wave_speed, BoundaryCallback boundary) {
+          [](LinearDG2D* self, const Space& space, EquationSystem equations, double wave_speed,
+             BoundaryCallback boundary) {
             LinearDG2D::BoundaryState ghost_state;
             if (boundary) {
               ghost_state = [boundary = std::move(boundary)](std::span<const double> interior_trace,
@@ -199,12 +199,11 @@ void dg(py::module_& m) {
               };
             }
             new (self) LinearDG2D(
-                mesh, space, std::move(equations), [wave_speed](const auto&) { return wave_speed; },
+                space, std::move(equations), [wave_speed](const auto&) { return wave_speed; },
                 std::move(ghost_state));
           },
-          py::arg("mesh"), py::arg("space"), py::arg("equations"), py::arg("wave_speed"),
-          py::arg("boundary_state").none() = py::none(), py::keep_alive<1, 2>(),
-          py::keep_alive<1, 3>())
+          py::arg("space"), py::arg("equations"), py::arg("wave_speed"),
+          py::arg("boundary_state").none() = py::none(), py::keep_alive<1, 2>())
       .def("initial_state", &LinearDG2D::initial_state, py::arg("field"), py::arg("value"));
 
   m.def(
