@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
@@ -554,6 +555,25 @@ TEST(test_linear_dg, increasing_order_resolves_the_derivative_of_a_smooth_field)
     previous = error;
   }
   EXPECT_LT(previous, 1e-6);
+}
+
+TEST(test_linear_dg, differentiates_affine_fields_on_skew_and_thin_triangles) {
+  std::mt19937 generator(175);
+  std::uniform_real_distribution<double> shift(-1., 1.);
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dt(u) == -dy(u)});
+  for (double height : {1., 0.1, 0.001, 0.00001}) {
+    const double x = shift(generator);
+    const double y = shift(generator);
+    mesh::Mesh mesh{mesh::Topology({{0, 1, 2}}, {mesh::get_cell_type(mesh::CellKind::Triangle)}),
+                    mesh::Geometry({x, y, x + 1., y, x + shift(generator), y + height}, 2)};
+    const dg::solver::LinearDG2D solver(mesh, {2}, equations, [](const auto&) { return 1.; });
+    const auto state = solver.initial_state(u, [](double x, double y) { return x + 2. * y; });
+    const auto derivative = solver.rhs(state);
+    // Mapping to the physical y derivative amplifies roundoff by the inverse height.
+    const double tolerance = 256. * std::numeric_limits<double>::epsilon() / height;
+    for (double value : derivative.groups.front()) EXPECT_NEAR(value, -2., tolerance);
+  }
 }
 
 TEST(test_linear_dg, quadratic_advection_converges_at_third_order_in_space) {
