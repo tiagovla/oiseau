@@ -1,0 +1,93 @@
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "oiseau/dg/ade.hpp"
+
+/**
+ * @brief Electric dispersion models for a single field component.
+ * @details Attach each pole once per dispersive electric component. For isotropic
+ * media, use Ez in 2D TM, Ex and Ey in 2D TE, and Ex, Ey and Ez in 3D.
+ * Each call creates fresh auxiliary fields. Magnetic components receive no direct
+ * contribution. Use epsilon0 = 1 for normalized units.
+ * Phasors use @f$e^{j\omega t}@f$ with @f$j^2=-1@f$. Time differentiation
+ * corresponds to @f$j\omega@f$, and Fourier analysis uses @f$e^{-j\omega t}@f$.
+ *
+ * @code{.cpp}
+ * const physics::LorentzParameters pole{.omega0 = 2., .delta = 0.5,
+ *                                    .delta_epsilon = 2., .epsilon0 = 1.};
+ * for (const auto& field : {ex, ey, ez}) {
+ *   problem.add(glass, physics::lorentz(field, pole));
+ * }
+ * @endcode
+ */
+namespace oiseau::dg::physics {
+
+/// An ordinary ADE with the response handle needed to build an explicit layer correction.
+struct Pole : ADE {
+  Field target;
+  Field response;
+  bool current{};
+};
+
+/// @brief Vacuum permittivity in F/m (CODATA 2022).
+inline constexpr double vacuum_permittivity = 8.8541878188e-12;
+
+/** @brief Parameters of a single electric Lorentz pole. */
+struct LorentzParameters {
+  double omega0{};                        ///< Resonant angular frequency in rad/s.
+  double delta{};                         ///< Half the damping coefficient in inverse seconds.
+  double delta_epsilon{};                 ///< Relative permittivity increment.
+  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+};
+
+/** @brief Parameters of a single electric Debye pole. */
+struct DebyeParameters {
+  double delta_epsilon{};                 ///< Relative permittivity increment.
+  double tau{};                           ///< Relaxation time in seconds.
+  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+};
+
+/** @brief Parameters of a single electric Drude pole. */
+struct DrudeParameters {
+  double omega_p{};                       ///< Plasma angular frequency in rad/s.
+  double gamma{};                         ///< Collision rate in inverse seconds.
+  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+};
+
+/**
+ * @brief Create a Lorentz pole with polarization P and current J.
+ * @details @f$\dot P=J,\quad \dot J=\epsilon_0\Delta\epsilon\omega_0^2 E-2\delta J-\omega_0^2P@f$.
+ * The pole contributes @f$-J@f$ to the electric equation.
+ * @param electric Primary electric field component E.
+ * @param parameters Pole coefficients with positive frequency and nonnegative damping.
+ * @return An independent model for Problem::add.
+ * @throws std::invalid_argument For invalid coefficients.
+ */
+[[nodiscard]] Pole lorentz(const Field& electric, const LorentzParameters& parameters);
+
+/**
+ * @brief Create a Debye pole contributing @f$-\dot P@f$ to the electric equation.
+ * @details @f$\tau\dot P=\epsilon_0\Delta\epsilon E-P@f$.
+ * @param electric Primary electric field component E.
+ * @param parameters Pole coefficients with positive relaxation time.
+ * @return An independent model for Problem::add.
+ * @throws std::invalid_argument For invalid coefficients.
+ */
+[[nodiscard]] Pole debye(const Field& electric, const DebyeParameters& parameters);
+
+/**
+ * @brief Create a Drude pole contributing @f$-J@f$ to the electric equation.
+ * @details @f$\dot J=\epsilon_0\omega_p^2 E-\gamma J@f$.
+ * @param electric Primary electric field component E.
+ * @param parameters Pole coefficients with positive frequency and nonnegative collision rate.
+ * @return An independent model for Problem::add.
+ * @throws std::invalid_argument For invalid coefficients.
+ */
+[[nodiscard]] Pole drude(const Field& electric, const DrudeParameters& parameters);
+
+}  // namespace oiseau::dg::physics

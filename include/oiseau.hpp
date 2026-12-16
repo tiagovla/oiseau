@@ -14,6 +14,7 @@
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/material.hpp"
+#include "oiseau/dg/physics/dispersion.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"

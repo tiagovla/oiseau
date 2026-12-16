@@ -171,6 +171,122 @@ TEST(test_ade, local_fields_follow_active_rows_and_stay_out_of_faces) {
   }
 }
 
+TEST(test_ade, overlapping_poles_add_before_scaling_and_read_same_stage_rates) {
+  const auto grid = line();
+  const Space space(grid, 1);
+  const Field e{"E"};
+  Problem problem(EquationSystem({e}, {2. * dt(e) == -e}));
+  const auto& glass = grid.region("glass");
+  for (double omega : {1., 2.}) {
+    problem.add(
+        glass,
+        physics::lorentz(e, {.omega0 = omega, .delta = 0.5, .delta_epsilon = 2., .epsilon0 = 1.}));
+  }
+  problem.add(glass, physics::debye(e, {.delta_epsilon = 3., .tau = 2., .epsilon0 = 1.}));
+  problem.add(glass, physics::drude(e, {.omega_p = 2., .gamma = 0.5, .epsilon0 = 1.}));
+  const DG solver(space, problem, {.flux = DG::rusanov([](const auto&) { return 1.; })});
+  auto state = solver.initial_state(e, [](double) { return 2.; });
+  ASSERT_EQ(state.auxiliary.size(), 4u);
+  state.auxiliary[0](0, 0, 1) = 1.;
+  state.auxiliary[1](0, 0, 1) = 2.;
+  state.auxiliary[2](0, 0, 0) = 1.;
+  state.auxiliary[3](0, 0, 0) = 4.;
+  const auto out = solver.rhs(state);
+  EXPECT_DOUBLE_EQ(out.auxiliary[0](0, 0, 1), 3.);
+  EXPECT_DOUBLE_EQ(out.auxiliary[1](0, 0, 1), 14.);
+  EXPECT_DOUBLE_EQ(out.auxiliary[2](0, 0, 0), 2.5);
+  EXPECT_DOUBLE_EQ(out.auxiliary[3](0, 0, 0), 6.);
+  EXPECT_DOUBLE_EQ(out.groups[0](1, 0, 0), (-2. - 1. - 2. - 2.5 - 4.) / 2.);
+  EXPECT_DOUBLE_EQ(out.groups[0](0, 0, 0), -1.);
+}
+
+TEST(test_ade, both_integrators_reproduce_the_damped_lorentz_transient) {
+  using Solver = solver::LinearDG2D;
+  mesh::Mesh grid{mesh::Topology({{0, 1, 2}}, {mesh::get_cell_type(mesh::CellKind::Triangle)}),
+                  mesh::Geometry({{0, 0}, {1, 0}, {0, 1}})};
+  grid.add_region("glass", {0});
+  const Space space(grid, 2);
+  const Field e{"Ez"}, hx{"Hx"}, hy{"Hy"};
+  Problem problem(EquationSystem(
+      {e, hx, hy}, {2. * dt(e) == dx(hy) - dy(hx), dt(hx) == -dy(e), dt(hy) == dx(e)}));
+  problem.add(
+      grid.region("glass"),
+      physics::lorentz(e, {.omega0 = 2., .delta = 0.5, .delta_epsilon = 2., .epsilon0 = 1.}));
+  const Solver solver(space, problem, {.flux = Solver::rusanov([](const auto&) { return 1.; })});
+  // Uniform fields conserve 2E + P = 2, hence P'' + P' + 8P = 8.
+  const double w = std::sqrt(8. - 0.25);
+  const double p = 1. - std::exp(-0.5) * (std::cos(w) + 0.5 * std::sin(w) / w);
+  const double j = 8. * std::exp(-0.5) * std::sin(w) / w;
+  const auto check = [&](auto integrator) {
+    auto state = solver.initial_state(e, [](double, double) { return 1.; });
+    time::run(integrator, solver, state, 0., 1. / 256., 256);
+    EXPECT_NEAR(state.auxiliary[0](0, 0, 0), p, 1e-9);
+    EXPECT_NEAR(state.auxiliary[0](0, 0, 1), j, 1e-9);
+    EXPECT_NEAR(state.groups[0](0, 0, 0), 1. - p / 2., 1e-9);
+    EXPECT_NEAR(2. * state.groups[0](0, 0, 0) + state.auxiliary[0](0, 0, 0), 2., 1e-12);
+  };
+  check(time::RK4{});
+  check(time::LSRK54{});
+}
+
+TEST(test_ade, isotropic_3d_poles_have_independent_currents_and_leave_magnetic_fields_unchanged) {
+  using Solver = solver::LinearDG3D;
+  mesh::Mesh grid{
+      mesh::Topology({{0, 1, 2, 3}}, {mesh::get_cell_type(mesh::CellKind::Tetrahedron)}),
+      mesh::Geometry({0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1}, 3)};
+  grid.add_region("glass", {0});
+  const Space space(grid, 1);
+  const Field ex{"Ex"}, ey{"Ey"}, ez{"Ez"}, hx{"Hx"}, hy{"Hy"}, hz{"Hz"};
+  Problem problem(EquationSystem(
+      {ex, ey, ez, hx, hy, hz},
+      {dt(ex) == dy(hz) - dz(hy), dt(ey) == dz(hx) - dx(hz), dt(ez) == dx(hy) - dy(hx),
+       dt(hx) == dz(ey) - dy(ez), dt(hy) == dx(ez) - dz(ex), dt(hz) == dy(ex) - dx(ey)}));
+  const physics::LorentzParameters pole{
+      .omega0 = 2., .delta = 0.5, .delta_epsilon = 2., .epsilon0 = 1.};
+  for (const auto& field : {ex, ey, ez}) {
+    problem.add(grid.region("glass"), physics::lorentz(field, pole));
+  }
+  const Solver solver(space, problem, {.flux = Solver::rusanov([](const auto&) { return 1.; })});
+  auto state = solver.zero_state();
+  const auto blocks = solver.auxiliary_blocks();
+  ASSERT_EQ(blocks.size(), 3u);
+  for (std::size_t i = 0; i < 3; ++i) {
+    const double amplitude = static_cast<double>(i + 1);
+    solver.set_initial_condition(state, problem.equations().fields()[i],
+                                 [=](double, double, double) { return amplitude; });
+    solver.set_initial_condition(state, blocks[i].fields[1],
+                                 [=](double, double, double) { return -amplitude; });
+  }
+  const auto rhs = solver.rhs(state);
+  // Uniform fields have zero curl. Each axis has E' = -J and J' = 8E - J.
+  for (std::size_t i = 0; i < 3; ++i) {
+    const auto amplitude = static_cast<double>(1 + i);
+    EXPECT_NEAR(rhs.groups[0](0, 0, i), amplitude, 1e-12);
+    EXPECT_NEAR(rhs.groups[0](0, 0, i + 3), 0., 1e-12);
+    EXPECT_DOUBLE_EQ(rhs.auxiliary[i](0, 0, 0), -amplitude);
+    EXPECT_DOUBLE_EQ(rhs.auxiliary[i](0, 0, 1), 9. * amplitude);
+  }
+}
+
+TEST(test_ade, debye_relaxation_preserves_displacement_in_si_units) {
+  const auto grid = line();
+  const Space space(grid, 1);
+  const Field e{"E"};
+  const Parameter eps{"epsilon"};
+  Problem problem(EquationSystem({e}, {eps * dt(e) == 0. * e}));
+  problem.material({{eps, 2. * physics::vacuum_permittivity}});
+  problem.add(grid.region("glass"), physics::debye(e, {.delta_epsilon = 2., .tau = 0.5}));
+  const DG solver(space, problem, {.flux = DG::rusanov([](const auto&) { return 0.; })});
+  auto state = solver.initial_state(e, [](double) { return 1.; });
+  time::RK4 rk;
+  time::run(rk, solver, state, 0., 1. / 256., 256);
+  // D = 2 epsilon0 E + P is constant and E relaxes to 1/2 at rate 4.
+  EXPECT_NEAR(state.groups[0](1, 0, 0), (1. + std::exp(-4.)) / 2., 1e-10);
+  EXPECT_NEAR(state.auxiliary[0](0, 0, 0) / physics::vacuum_permittivity, 1. - std::exp(-4.),
+              1e-10);
+  EXPECT_DOUBLE_EQ(state.groups[0](0, 0, 0), 1.);
+}
+
 TEST(test_ade, rejects_invalid_models_and_incompatible_states) {
   const auto grid = line();
   const Space space(grid, 1);
@@ -187,6 +303,10 @@ TEST(test_ade, rejects_invalid_models_and_incompatible_states) {
   EXPECT_THROW(make({{e}, {dt(e) == p}, {}}), std::invalid_argument);
   EXPECT_THROW(make({{p, q}, {dt(p) == q, dt(p) == e}, {}}), std::invalid_argument);
   EXPECT_THROW(make({{p}, {dt(p) == dt(q)}, {}}), std::invalid_argument);
+  EXPECT_THROW((void)(physics::debye(e, {1., 0.})), std::invalid_argument);
+  EXPECT_THROW((void)(physics::lorentz(e, {1., -1., 2.})), std::invalid_argument);
+  EXPECT_THROW((void)(physics::drude(e, {std::numeric_limits<double>::infinity(), 1.})),
+               std::invalid_argument);
   const auto solver = make(
       {.fields = {p}, .equations = {dt(p) == e}, .couplings = {{.target = e, .contribution = -p}}});
   auto state = solver.initial_state(e, [](double) { return 1.; });
