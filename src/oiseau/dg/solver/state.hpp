@@ -13,11 +13,22 @@
 #include <utility>
 #include <vector>
 #include <xtensor/containers/xarray.hpp>
+#include <xtensor/containers/xtensor.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
 #include <xtensor/views/xslice.hpp>
 #include <xtensor/views/xview.hpp>
 
+#include "oiseau/dg/field.hpp"
+
 namespace oiseau::dg::solver {
+
+/** @brief Map one region's auxiliary state to a single Space element group. */
+struct AuxiliaryBlock {
+  std::size_t assignment{};       ///< Index in Problem::auxiliary().
+  std::size_t group_index{};      ///< Index into Space::element_groups().
+  std::vector<std::size_t> rows;  ///< Primary group row for each active auxiliary row.
+  std::vector<Field> fields;      ///< Auxiliary components in declaration order.
+};
 
 /// Nodal values for an equation system, grouped by Space element group.
 ///
@@ -36,8 +47,11 @@ struct State {
   };
 
   std::vector<xt::xarray<double>> groups;
+  /// [active cells, nodes, local fields] in LinearDG::auxiliary_blocks() order.
+  std::vector<xt::xtensor<double, 3>> auxiliary{};
 
-  /// Visits each group's cells in row order. The state and its arrays must outlive the views.
+  /// Visits each primary group's cells in row order. The state and its arrays must outlive the
+  /// views.
   auto cells() const& {
     return std::views::iota(std::size_t{0}, groups.size()) |
            std::views::transform([this](std::size_t group_index) {
@@ -57,7 +71,7 @@ struct State {
 
 namespace detail {
 // Arithmetic also accepts lower-rank arrays used by standalone time integrators.
-inline void validate_storage(const xt::xarray<double>& values) {
+inline void validate_storage(const auto& values) {
   const auto& shape = values.shape();
   const auto& strides = values.strides();
   if (strides.size() != shape.size()) throw std::invalid_argument("Invalid state strides");
@@ -75,14 +89,14 @@ inline void validate_storage(const xt::xarray<double>& values) {
   if (size != values.storage().size()) throw std::invalid_argument("Invalid state storage size");
 }
 
-inline void validate_compatible(const State& a, const State& b) {
-  if (a.groups.size() != b.groups.size()) throw std::invalid_argument("State group counts differ");
-  for (std::size_t i = 0; i < a.groups.size(); ++i) {
-    if (a.groups[i].shape() != b.groups[i].shape()) {
+inline void validate_compatible(const auto& a, const auto& b) {
+  if (a.size() != b.size()) throw std::invalid_argument("State group counts differ");
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (a[i].shape() != b[i].shape()) {
       throw std::invalid_argument("State group shapes differ");
     }
-    validate_storage(a.groups[i]);
-    if (&a != &b) validate_storage(b.groups[i]);
+    validate_storage(a[i]);
+    if (&a != &b) validate_storage(b[i]);
   }
 }
 }  // namespace detail
@@ -92,16 +106,19 @@ inline void validate_compatible(const State& a, const State& b) {
 /// Target and source may be the same state.
 inline void scale_add_in_place(State& target, double target_scale, const State& source,
                                double source_scale) {
-  detail::validate_compatible(target, source);
-  for (std::size_t group = 0; group < target.groups.size(); ++group) {
-    auto* values = target.groups[group].data();
-    const auto* source_values = source.groups[group].data();
-    for (std::size_t index = 0; index < target.groups[group].size(); ++index) {
-      const auto old_value = values[index];
-      const auto added_value = source_values[index];
-      values[index] = target_scale * old_value + source_scale * added_value;
+  detail::validate_compatible(target.groups, source.groups);
+  detail::validate_compatible(target.auxiliary, source.auxiliary);
+  const auto update = [&](auto& out, const auto& in) {
+    for (std::size_t group = 0; group < out.size(); ++group) {
+      auto* values = out[group].data();
+      const auto* source_values = in[group].data();
+      for (std::size_t index = 0; index < out[group].size(); ++index) {
+        values[index] = target_scale * values[index] + source_scale * source_values[index];
+      }
     }
-  }
+  };
+  update(target.groups, source.groups);
+  update(target.auxiliary, source.auxiliary);
 }
 
 inline State add_scaled(const State& base, const State& increment, double scale) {
