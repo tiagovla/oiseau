@@ -31,8 +31,8 @@ class MaterialMap {
     const auto cells = integration.cells();
     m_indices.resize(cells.size());
     m_materials.push_back(problem.default_material().value_or(Material{}));
-    for (const auto& [indices, material] : problem.assignments()) {
-      for (auto index : indices) {
+    for (const auto& assignment : problem.assignments()) {
+      for (auto index : assignment.region.cells()) {
         if (index >= cells.size() || !cells[index].has_group()) {
           throw std::invalid_argument("Material cell is outside the DG space");
         }
@@ -41,7 +41,7 @@ class MaterialMap {
         }
         m_indices[index] = m_materials.size();
       }
-      m_materials.push_back(material);
+      m_materials.push_back(assignment.material);
     }
     if (!symbolic) return;
     if (!problem.default_material()) {

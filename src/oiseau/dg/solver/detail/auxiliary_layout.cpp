@@ -24,7 +24,7 @@ AuxiliaryLayout::AuxiliaryLayout(const Problem& problem, const Integration& inte
   // Partition work by active models, keeping one compact state block per explicit model and group.
   m_active.resize(integration.cells().size());
   for (std::size_t id = 0; id < models.size(); ++id) {
-    const auto& cells = models[id].cells;
+    const auto& cells = models[id].region.cells();
     std::map<std::size_t, Indices> groups;
     for (auto index : cells) {
       if (index >= m_active.size() || !integration.cell(index).has_group()) {

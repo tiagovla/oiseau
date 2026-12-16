@@ -43,14 +43,14 @@ class Problem {
   using BoundaryState =
       std::function<void(std::span<const double>, std::span<const double>, std::span<double>)>;
   struct Assignment {
-    std::vector<std::size_t> cells;
+    mesh::Region region;
     Material material;
   };
 
   /** @brief One independent instance of a local model on a set of mesh cells. */
   struct AuxiliaryAssignment {
-    std::vector<std::size_t> cells;  ///< Mesh cell indices copied from the region.
-    ADE model;                       ///< Fields, local dynamics and feedback for this instance.
+    mesh::Region region;  ///< Region name, tag, and cell indices for this model.
+    ADE model;            ///< Fields, local dynamics and feedback for this instance.
   };
 
   explicit Problem(EquationSystem equations) : m_equations(std::move(equations)) {}
@@ -58,10 +58,11 @@ class Problem {
   /// Fallback for cells outside all explicit assignments.
   void material(Material value) { m_default = std::move(value); }
   void material(std::vector<std::size_t> cells, Material value) {
-    m_assignments.emplace_back(std::move(cells), std::move(value));
+    m_assignments.push_back(
+        {.region = mesh::Region(0, "", std::move(cells)), .material = std::move(value)});
   }
   void material(const mesh::Region& region, Material value) {
-    material(region.cells(), std::move(value));
+    m_assignments.push_back({.region = region, .material = std::move(value)});
   }
 
   /**
@@ -72,7 +73,7 @@ class Problem {
    * Feedback contributions add. The solver validates field and cell references at construction.
    */
   void add(const mesh::Region& region, ADE model) {
-    m_auxiliary.push_back({.cells = region.cells(), .model = std::move(model)});
+    m_auxiliary.push_back({.region = region, .model = std::move(model)});
   }
 
   /** @brief Return models in registration order. Adding a model can invalidate the span. */
