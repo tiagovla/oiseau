@@ -17,13 +17,14 @@
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
 
-namespace dielectric_interface {
+namespace wave_propagation {
 
 using oiseau::dg::Integration;
 
 enum Component : std::size_t { Ey, Hz };
 
-// Integrate (epsilon E^2 + mu H^2) / 2 using the common mass matrix of the uniform cells.
+/// Integrate (epsilon E^2 + mu H^2) / 2 using the common mass matrix of the uniform cells.
+/// Both media have unit permeability.
 inline double cell_energy(const oiseau::dg::solver::State& state, std::size_t cell,
                           const Integration::Matrix& mass, double epsilon) {
   const auto& u = state.groups.front();
@@ -37,9 +38,10 @@ inline double cell_energy(const oiseau::dg::solver::State& state, std::size_t ce
   return 0.5 * energy;
 }
 
-inline int check_solution(const oiseau::dg::Space& space, double (*gaussian)(double),
-                          const oiseau::dg::solver::State& initial,
-                          const oiseau::dg::solver::State& state) {
+/// Compare the fields and energy fractions with the dielectric interface solution at t = 1.
+inline int check_dielectric_solution(const oiseau::dg::Space& space, double (*gaussian)(double),
+                                     const oiseau::dg::solver::State& initial,
+                                     const oiseau::dg::solver::State& state) {
   const auto mass = Integration(space).cell(0).mass();
   const auto& glass_cells = space.mesh().region("glass").cells();
   const auto& group = space.element_groups().front();
@@ -69,10 +71,9 @@ inline int check_solution(const oiseau::dg::Space& space, double (*gaussian)(dou
             << "Reflected energy     " << reflected << " (expected 1/9)\n"
             << "Transmitted energy   " << transmitted << " (expected 8/9)\n"
             << "Maximum field error  " << error << '\n';
-  return error < 1e-4 && std::abs(reflected - 1.0 / 9.0) < 1e-6 &&
-                 std::abs(transmitted - 8.0 / 9.0) < 1e-6
-             ? 0
-             : 1;
+  const bool energy_matches =
+      std::abs(reflected - 1.0 / 9.0) < 1e-6 && std::abs(transmitted - 8.0 / 9.0) < 1e-6;
+  return error < 1e-4 && energy_matches ? 0 : 1;
 }
 
-}  // namespace dielectric_interface
+}  // namespace wave_propagation

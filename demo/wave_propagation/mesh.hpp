@@ -15,8 +15,9 @@
 #include "oiseau/mesh/mesh.hpp"
 #include "oiseau/mesh/topology.hpp"
 
-namespace dielectric_interface {
+namespace wave_propagation {
 
+/// Build a uniform line on [0, 2] with the glass region on [1, 2].
 inline oiseau::mesh::Mesh interface_mesh(std::size_t cells_per_medium) {
   using namespace oiseau::mesh;
   const auto count = 2 * cells_per_medium;
@@ -36,4 +37,4 @@ inline oiseau::mesh::Mesh interface_mesh(std::size_t cells_per_medium) {
   return mesh;
 }
 
-}  // namespace dielectric_interface
+}  // namespace wave_propagation

@@ -8,7 +8,7 @@ file(
     GLOB OISEAU_DEMO_SOURCES
     CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/dielectric_interface/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/wave_propagation/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pec_cavity/*.cpp"
 )
 
