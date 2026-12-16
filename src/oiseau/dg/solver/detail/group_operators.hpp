@@ -12,7 +12,9 @@
 #include <span>
 #include <vector>
 #include <xtensor-blas/xblas.hpp>
+#include <xtensor/containers/xarray.hpp>
 #include <xtensor/containers/xtensor.hpp>
+#include <xtensor/core/xtensor_forward.hpp>
 
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/solver/detail/material_map.hpp"

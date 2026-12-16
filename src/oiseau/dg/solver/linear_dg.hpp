@@ -16,6 +16,7 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/material.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"

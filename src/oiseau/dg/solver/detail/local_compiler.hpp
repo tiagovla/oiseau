@@ -11,6 +11,8 @@
 #include <span>
 #include <vector>
 
+#include "oiseau/dg/ade.hpp"
+#include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/detail/material_map.hpp"
 #include "oiseau/dg/space.hpp"

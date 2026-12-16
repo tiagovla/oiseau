@@ -12,6 +12,11 @@
 #include <utility>
 #include <vector>
 
+#include "oiseau/dg/ade.hpp"
+#include "oiseau/dg/coefficient.hpp"
+#include "oiseau/dg/equation.hpp"
+#include "oiseau/dg/field.hpp"
+#include "oiseau/dg/material.hpp"
 #include "oiseau/dg/physics/dispersion.hpp"
 
 namespace oiseau::dg::physics {

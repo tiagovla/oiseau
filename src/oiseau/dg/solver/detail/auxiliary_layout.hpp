@@ -15,6 +15,7 @@
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/state.hpp"
+#include "oiseau/dg/space.hpp"
 
 namespace oiseau::dg::solver::detail {
 

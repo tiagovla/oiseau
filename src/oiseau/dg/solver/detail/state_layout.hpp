@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <span>
 #include <stdexcept>
-#include <utility>
 #include <xtensor/containers/xarray.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
 #include <xtensor/generators/xbuilder.hpp>

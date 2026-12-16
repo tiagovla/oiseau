@@ -7,6 +7,7 @@
 #pragma once
 
 #include "oiseau/dg/ade.hpp"
+#include "oiseau/dg/field.hpp"
 
 /**
  * @brief Electric dispersion models for a single field component.
