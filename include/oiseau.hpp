@@ -7,6 +7,7 @@
 #pragma once
 
 // IWYU pragma: begin_exports
+#include "oiseau/dg/ade.hpp"
 #include "oiseau/dg/coefficient.hpp"
 #include "oiseau/dg/connectivity.hpp"
 #include "oiseau/dg/equation.hpp"
