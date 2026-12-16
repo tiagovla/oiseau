@@ -75,10 +75,10 @@ class GroupOperators {
 
   // Differentiate each reference flux component along its axis and sum at the test node.
   // Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
-  void apply(const Matrix& packed, xt::xarray<double>& derivative) const {
+  void apply(const Matrix& packed, xt::xarray<double>& derivative, Matrix& result) const {
     const auto nodes = derivative.shape()[1];
     const auto fields = derivative.shape()[2];
-    auto result = Matrix::from_shape({packed.shape()[0], nodes});
+    result.resize({packed.shape()[0], nodes});
     xt::blas::gemm(packed, m_matrix, result, false, false, -1.0);
     // Accumulate into [cell, node, field] to preserve any direct quadrature contributions.
     for (std::size_t cell = 0; cell < derivative.shape()[0]; ++cell) {

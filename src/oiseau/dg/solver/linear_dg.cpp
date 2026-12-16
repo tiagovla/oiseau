@@ -57,10 +57,11 @@ struct LinearDG<Dimension>::Workspace::Data {
 
   void apply_group(std::size_t index, xt::xarray<double>& derivative) {
     auto& buffer = buffers[index];
-    groups[index].apply(*buffer, derivative);
+    groups[index].apply(*buffer, derivative, result);
     if (!retain) buffer.reset();
   }
 
+  Matrix result;  // Groups finish sequentially and share one BLAS output buffer.
   FaceScratch scratch;
   std::span<const GroupOperators> groups;
   std::vector<std::optional<Matrix>> buffers;
