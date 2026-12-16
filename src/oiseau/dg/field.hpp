@@ -13,6 +13,8 @@
 
 namespace oiseau::dg {
 
+class LinearExpression;
+
 /// A named scalar unknown used to declare a differential equation system.
 ///
 /// Copies of a Field keep the same identity, so equation expressions remain
@@ -26,6 +28,9 @@ class Field {
   }
 
   const std::string& name() const { return m_identity->name; }
+
+  /** @brief Use the field value as a local term in a linear equation. */
+  operator LinearExpression() const;
 
   bool same_as(const Field& other) const { return m_identity == other.m_identity; }
 

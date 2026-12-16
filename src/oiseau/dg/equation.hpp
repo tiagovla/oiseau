@@ -16,13 +16,14 @@
 #include <utility>
 #include <vector>
 
+#include "oiseau/dg/coefficient.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/material.hpp"
 
 namespace oiseau::dg {
 
-/// Derivatives currently represented by the first-order equation DSL.
-enum class Derivative { Time, X, Y, Z };
+/// @brief First derivatives and undifferentiated field values in linear expressions.
+enum class Derivative { Time, X, Y, Z, Value };
 
 struct DifferentialTerm {
   Field field;
@@ -34,6 +35,7 @@ struct LinearTerm {
   Derivative derivative = Derivative::Time;
   double coefficient = 0.0;
   std::optional<Parameter> parameter{};
+  std::optional<Coefficient> weight{};
 };
 
 /// A linear combination of scalar fields and their first derivatives.
@@ -56,8 +58,13 @@ class LinearExpression {
   friend LinearExpression operator-(LinearExpression lhs, const LinearExpression& rhs);
   friend LinearExpression operator-(LinearExpression expression);
   friend LinearExpression operator*(Parameter, DifferentialTerm);
+  friend LinearExpression operator*(const Coefficient&, LinearExpression);
   friend LinearExpression operator*(double coefficient, LinearExpression expression);
 };
+
+inline Field::operator LinearExpression() const {
+  return LinearExpression(DifferentialTerm{.field = *this, .derivative = Derivative::Value});
+}
 
 inline DifferentialTerm dt(const Field& field) {
   return {.field = field, .derivative = Derivative::Time};
@@ -101,6 +108,17 @@ inline LinearExpression operator-(DifferentialTerm term) {
   return -LinearExpression(std::move(term));
 }
 
+inline LinearExpression operator*(const Coefficient& weight, LinearExpression expression) {
+  for (auto& term : expression.m_terms) term.weight = term.weight ? weight * *term.weight : weight;
+  return expression;
+}
+inline LinearExpression operator*(const Coefficient& weight, DifferentialTerm term) {
+  return weight * LinearExpression(std::move(term));
+}
+
+inline LinearExpression operator*(Parameter parameter, LinearExpression expression) {
+  return Coefficient(std::move(parameter)) * std::move(expression);
+}
 inline LinearExpression operator*(Parameter parameter, DifferentialTerm term) {
   if (term.derivative != Derivative::Time) {
     throw std::invalid_argument("Material parameters require a time derivative");
@@ -120,6 +138,14 @@ inline LinearExpression operator*(double coefficient, LinearExpression expressio
 
 inline LinearExpression operator*(LinearExpression expression, double coefficient) {
   return coefficient * std::move(expression);
+}
+
+/** @brief Divide all coefficients by a finite, nonzero scalar. */
+inline LinearExpression operator/(LinearExpression expression, double divisor) {
+  if (!std::isfinite(divisor) || divisor == 0.0) {
+    throw std::invalid_argument("Equation divisor must be finite and nonzero");
+  }
+  return (1.0 / divisor) * std::move(expression);
 }
 
 inline LinearExpression operator*(double coefficient, DifferentialTerm term) {
@@ -154,13 +180,39 @@ inline LinearExpression operator-(DifferentialTerm term, const LinearExpression&
   return LinearExpression(std::move(term)) - expression;
 }
 
+/** @brief An evolution equation. Primary equations require one nonzero time derivative. */
 struct Equation {
   /// Terms normalized as `left-hand side - right-hand side == 0`.
   std::vector<LinearTerm> terms;
+  /// A single time derivative on the left identifies the subject even when the RHS reads rates.
+  bool explicit_evolution{};
+
+  const LinearTerm& evolution_term() const& {
+    return explicit_evolution && !terms.empty() ? terms.front() : time_term();
+  }
+  const LinearTerm& evolution_term() const&& = delete;
+
+  /**
+   * @brief Return the time derivative that determines the evolving field.
+   * @throws std::invalid_argument If the equation has zero or multiple nonzero time terms.
+   */
+  const LinearTerm& time_term() const& {
+    const LinearTerm* result = nullptr;
+    for (const auto& term : terms) {
+      if (term.derivative != Derivative::Time || term.coefficient == 0.) continue;
+      if (result) throw std::invalid_argument("Multiple time derivatives in one equation");
+      result = &term;
+    }
+    if (!result) throw std::invalid_argument("Missing nonzero time derivative");
+    return *result;
+  }
+  const LinearTerm& time_term() const&& = delete;
 };
 
 inline Equation operator==(const LinearExpression& lhs, const LinearExpression& rhs) {
-  return Equation{(lhs - rhs).terms()};
+  return Equation{.terms = (lhs - rhs).terms(),
+                  .explicit_evolution = lhs.terms().size() == 1 &&
+                                        lhs.terms().front().derivative == Derivative::Time};
 }
 
 inline Equation operator==(DifferentialTerm lhs, DifferentialTerm rhs) {
@@ -178,7 +230,8 @@ inline Equation operator==(DifferentialTerm lhs, const LinearExpression& rhs) {
 /// A linear, first-order evolution system with one time derivative per field.
 ///
 /// Each equation is normalized internally as `lhs - rhs == 0`. For a
-/// conservative system `du/dt + div(F) = 0`, `flux_coefficient` returns the
+/// system with local terms, field values contribute to the RHS before material scaling.
+/// For a conservative system `du/dt + div(F) = 0`, `flux_coefficient` returns the
 /// coefficient of a field in the corresponding directional flux.
 ///
 /// For example:
@@ -229,8 +282,8 @@ class EquationSystem {
   /// Coefficient in the conservative flux for `derivative` in this equation.
   double flux_coefficient(const Field& equation_field, Derivative derivative,
                           const Field& flux_field) const {
-    if (derivative == Derivative::Time) {
-      throw std::invalid_argument("A time derivative is not a spatial flux direction");
+    if (derivative == Derivative::Time || derivative == Derivative::Value) {
+      throw std::invalid_argument("Expected a spatial flux direction");
     }
     const auto equation_index = field_index(equation_field);
     (void)field_index(flux_field);
@@ -265,29 +318,23 @@ class EquationSystem {
     m_equation_for_field.assign(m_fields.size(), 0);
     for (std::size_t equation_index = 0; equation_index < m_equations.size(); ++equation_index) {
       const auto& equation = m_equations[equation_index];
-      std::size_t time_term_count = 0;
-      const Field* target = nullptr;
       for (const auto& term : equation.terms) {
         if (!std::isfinite(term.coefficient)) {
           throw std::invalid_argument("Equation coefficient must be finite");
+        }
+        if (term.weight && term.derivative != Derivative::Value) {
+          throw std::invalid_argument("Spatial weights require a local value in primary equations");
         }
         if (term.parameter && term.derivative != Derivative::Time) {
           throw std::invalid_argument("Material parameters require a time derivative");
         }
         (void)field_index(term.field);
-        if (term.derivative == Derivative::Time && term.coefficient != 0.0) {
-          ++time_term_count;
-          target = &term.field;
-        }
       }
-      if (time_term_count != 1 || target == nullptr) {
-        throw std::invalid_argument(
-            "Each equation must contain exactly one nonzero time derivative term");
-      }
-      const auto target_index = field_index(*target);
+      const auto& target = equation.time_term().field;
+      const auto target_index = field_index(target);
       if (has_evolution_equation[target_index]) {
         throw std::invalid_argument("EquationSystem has multiple evolution equations for field '" +
-                                    target->name() + "'");
+                                    target.name() + "'");
       }
       has_evolution_equation[target_index] = true;
       m_equation_for_field[target_index] = equation_index;
