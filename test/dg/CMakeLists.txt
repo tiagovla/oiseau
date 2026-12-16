@@ -6,6 +6,7 @@
 
 add_test(oiseau_test_dg_ade test_ade.cpp)
 add_test(oiseau_test_dg_dispersion test_dispersion.cpp)
+add_test(oiseau_test_dg_pml test_pml.cpp)
 add_test(oiseau_test_dg_connectivity test_connectivity.cpp)
 add_test(oiseau_test_dg_equation test_equation.cpp)
 add_test(oiseau_test_dg_field test_field.cpp)
