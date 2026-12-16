@@ -150,6 +150,14 @@ class LinearDG {
 
   const Space& space() const;
   const EquationSystem& equations() const;
+  /**
+   * @brief Return the mapping for each array in State::auxiliary.
+   * @details Explicit blocks follow Problem::add order and then space group order.
+   * Empty
+   * intersections and stateless assignments are omitted. The mapping borrows the solver
+   * implementation.
+   */
+  [[nodiscard]] std::span<const AuxiliaryBlock> auxiliary_blocks() const;
   /** @brief Builds the local Lax-Friedrichs (Rusanov) numerical flux policy. */
   static NumericalFlux rusanov(WaveSpeed wave_speed);
   [[nodiscard]] State zero_state() const;
@@ -158,7 +166,7 @@ class LinearDG {
    * @details Other fields remain zero.
    */
   [[nodiscard]] State initial_state(const Field& field, const InitialCondition& value) const;
-  /** @brief Sets one scalar field by sampling its initial condition at every DG node. */
+  /** @brief Sample a primary field everywhere or an auxiliary field on all its active cells. */
   void set_initial_condition(State& state, const Field& field, const InitialCondition& value) const;
   /// Move-only scratch for this solver. Use a separate workspace for each concurrent or nested
   /// call.

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <span>
@@ -33,8 +34,10 @@ struct NodalValues {
 template <std::size_t Dimension, typename InitialCondition>
 class StateLayout {
  public:
-  StateLayout(const Space& space, const EquationSystem& equations)
-      : m_space(space), m_equations(equations) {}
+  /// @brief Borrow the primary and regional layouts for validation and initial sampling.
+  StateLayout(const Space& space, const EquationSystem& equations,
+              std::span<const AuxiliaryBlock> blocks)
+      : m_space(space), m_equations(equations), m_blocks(blocks) {}
 
   // Check that each group matches the space and stores every field at each node.
   void validate(const State& state) const {
@@ -53,6 +56,16 @@ class StateLayout {
       }
       validate_storage(values);
     }
+    if (state.auxiliary.size() != m_blocks.size()) {
+      throw std::invalid_argument("Incorrect ADE block count");
+    }
+    for (std::size_t i = 0; i < m_blocks.size(); ++i) {
+      const auto& values = state.auxiliary[i];
+      if (values.shape() != block_shape(m_blocks[i])) {
+        throw std::invalid_argument("Incorrect ADE block shape");
+      }
+      validate_storage(values);
+    }
   }
 
   // Allocate a zero-filled [cell, node, field] array for each element group.
@@ -66,6 +79,10 @@ class StateLayout {
       const std::array<std::size_t, 3> state_shape = {shape[0], shape[1], fields};
       state.groups.emplace_back(xt::zeros<double>(state_shape));
     }
+    state.auxiliary.reserve(m_blocks.size());
+    for (const auto& block : m_blocks) {
+      state.auxiliary.emplace_back(xt::zeros<double>(block_shape(block)));
+    }
     return state;
   }
 
@@ -74,8 +91,25 @@ class StateLayout {
                              const InitialCondition& value) const {
     if (!value) throw std::invalid_argument("Initial condition callback cannot be empty");
     validate(state);
-    const auto field_index = m_equations.field_index(field);
     const auto groups = m_space.element_groups();
+    bool sampled = false;
+    for (std::size_t i = 0; i < m_blocks.size(); ++i) {
+      const auto& block = m_blocks[i];
+      const auto found =
+          std::ranges::find_if(block.fields, [&](const Field& f) { return f.same_as(field); });
+      if (found == block.fields.end()) continue;
+      sampled = true;
+      const auto index = static_cast<std::size_t>(found - block.fields.begin());
+      const auto& nodes = groups[block.group_index].nodes;
+      for (std::size_t row = 0; row < block.rows.size(); ++row) {
+        for (std::size_t node = 0; node < nodes.shape()[1]; ++node) {
+          state.auxiliary[i](row, node, index) =
+              sample_initial_condition(value, nodes, block.rows[row], node);
+        }
+      }
+    }
+    if (sampled) return;
+    const auto field_index = m_equations.field_index(field);
     LOG_DEBUG("Sampling initial condition for DG field {} across {} groups", field_index,
               groups.size());
     for (std::size_t group_index = 0; group_index < groups.size(); ++group_index) {
@@ -113,6 +147,11 @@ class StateLayout {
   }
 
  private:
+  std::array<std::size_t, 3> block_shape(const AuxiliaryBlock& block) const {
+    return {block.rows.size(), m_space.element_groups()[block.group_index].nodes.shape()[1],
+            block.fields.size()};
+  }
+
   // Pass the physical coordinates of one node to the dimension-specific callback.
   static double sample_initial_condition(const InitialCondition& value,
                                          const xt::xarray<double>& nodes, std::size_t cell,
@@ -128,6 +167,7 @@ class StateLayout {
 
   const Space& m_space;
   const EquationSystem& m_equations;
+  std::span<const AuxiliaryBlock> m_blocks;
 };
 
 }  // namespace oiseau::dg::solver::detail

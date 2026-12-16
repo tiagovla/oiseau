@@ -24,6 +24,7 @@
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/solver/detail/group_operators.hpp"
 #include "oiseau/dg/solver/detail/linear_flux.hpp"
+#include "oiseau/dg/solver/detail/local_operators.hpp"
 #include "oiseau/dg/solver/detail/material_map.hpp"
 #include "oiseau/dg/solver/detail/state_layout.hpp"
 #include "oiseau/dg/space.hpp"
@@ -78,9 +79,11 @@ struct LinearDG<Dimension>::Impl {
   const Space* space = nullptr;
   Integration integration;
   EquationSystem equations;
+  detail::MaterialMap materials;
+  detail::LocalOperators local;
   StateLayout layout;
   Policies policies;
-  detail::MaterialMap materials;
+
   LinearFlux linear_flux;
   std::vector<GroupOperators> group_operators;
 
@@ -91,9 +94,10 @@ struct LinearDG<Dimension>::Impl {
         space(owned_space ? owned_space.get() : input_space),
         integration(check_space_dimension(*space)),
         equations(problem.equations()),
-        layout(*space, equations),
-        policies(std::move(input_policies)),
         materials(problem, integration),
+        local(problem, integration, *space, materials),
+        layout(*space, equations, local.blocks()),
+        policies(std::move(input_policies)),
         linear_flux(equations, integration, policies, materials) {
     if (problem.boundary_state()) {
       if (policies.boundary_state) throw std::invalid_argument("Duplicate boundary state");
@@ -217,6 +221,8 @@ struct LinearDG<Dimension>::Impl {
   // Assemble the time derivative without advancing time. Keep callbacks in mesh order.
   // Only interleaved groups need simultaneous buffers for a single evaluation.
   void assemble(const State& state, State& output, typename Workspace::Data& workspace) const {
+    // GroupOperators applies the symbolic time factors to the complete primary residual.
+    local.apply(state, output);
     const auto fields = equations.fields().size();
     for (const auto [cell_index, cell] : std::views::enumerate(integration.cells())) {
       if (!cell.has_group()) continue;
@@ -305,6 +311,11 @@ const Space& LinearDG<Dimension>::space() const {
 template <std::size_t Dimension>
 const EquationSystem& LinearDG<Dimension>::equations() const {
   return m_impl->equations;
+}
+
+template <std::size_t Dimension>
+std::span<const AuxiliaryBlock> LinearDG<Dimension>::auxiliary_blocks() const {
+  return m_impl->local.blocks();
 }
 
 // Average the normal fluxes and subtract half the wave-speed bound times the state jump.
