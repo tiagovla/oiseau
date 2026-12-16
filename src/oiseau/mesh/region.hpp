@@ -35,6 +35,11 @@ class Region {
   /** @brief Returns the unique cell indices in ascending order. */
   const std::vector<std::size_t>& cells() const;
 
+  /// Intersection of cell sets on the same mesh. Derived regions use tag zero.
+  Region operator&(const Region& other) const;
+  /// Cells belonging only to this region. Derived regions use tag zero.
+  Region operator-(const Region& other) const;
+
   /**
    * @brief Merges two regions with the same tag and name.
    * @param other Region to merge with this region.

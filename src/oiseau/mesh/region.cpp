@@ -34,6 +34,18 @@ void Region::add_cells(std::vector<std::size_t> cell_indices) {
 
 const std::vector<std::size_t>& Region::cells() const { return _cells; }
 
+Region Region::operator&(const Region& other) const {
+  Region result(0, _name + " & " + other._name, {});
+  std::ranges::set_intersection(_cells, other._cells, std::back_inserter(result._cells));
+  return result;
+}
+
+Region Region::operator-(const Region& other) const {
+  Region result(0, _name + " - " + other._name, {});
+  std::ranges::set_difference(_cells, other._cells, std::back_inserter(result._cells));
+  return result;
+}
+
 Region Region::operator|(const Region& other) const {
   if (_tag != other._tag || _name != other._name) {
     throw std::invalid_argument("Regions must have the same tag and name to merge");
