@@ -6,10 +6,13 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <optional>
 #include <span>
+#include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -86,7 +89,151 @@ class Problem {
   std::span<const Assignment> assignments() const { return m_assignments; }
   const BoundaryState& boundary_state() const { return m_boundary; }
 
+  /** @brief Return a readable summary of equations, material regions, and local models. */
+  std::string describe() const {
+    std::ostringstream out;
+    out << "Primary equations\n";
+    for (const auto& equation : m_equations.equations()) {
+      out << "  " << format_equation(equation) << '\n';
+    }
+    if (m_default || !m_assignments.empty()) {
+      out << "Materials\n";
+      if (m_default) out << "  default: " << format_material(*m_default) << '\n';
+      for (const auto& assignment : m_assignments) {
+        out << "  " << region_name(assignment.region) << ": "
+            << format_material(assignment.material) << '\n';
+      }
+    }
+    for (const auto& assignment : m_auxiliary) {
+      out << "ADE on " << region_name(assignment.region) << '\n';
+      for (const auto& equation : assignment.model.equations) {
+        out << "  " << format_equation(equation) << '\n';
+      }
+      for (const auto& coupling : assignment.model.couplings) {
+        out << "  feeds " << coupling.target.name() << " with "
+            << format_expression(coupling.contribution) << '\n';
+      }
+    }
+    if (m_boundary) out << "Boundary state: custom callback\n";
+    return out.str();
+  }
+
  private:
+  static std::string region_name(const mesh::Region& region) {
+    return region.name().empty() ? "unnamed cells" : region.name();
+  }
+
+  static std::string format_material(const Material& material) {
+    std::ostringstream out;
+    bool first = true;
+    for (const auto& [parameter, value] : material.values()) {
+      if (!first) out << ", ";
+      out << parameter.name() << " = " << value;
+      first = false;
+    }
+    return first ? "{}" : out.str();
+  }
+
+  static std::string format_expression(const LinearExpression& expression) {
+    std::ostringstream out;
+    bool first = true;
+    for (const auto& term : expression.terms()) {
+      if (term.coefficient == 0.) continue;
+      const bool negative = term.coefficient < 0.;
+      if (first) {
+        if (negative) out << '-';
+      } else {
+        out << (negative ? " - " : " + ");
+      }
+      const auto magnitude = std::abs(term.coefficient);
+      bool factor = false;
+      if (magnitude != 1. || (term.parameter && term.weight)) {
+        out << magnitude;
+        factor = true;
+      }
+      if (term.parameter) {
+        if (factor) out << '*';
+        out << term.parameter->name();
+        factor = true;
+      }
+      if (term.weight) {
+        if (factor) out << '*';
+        out << "c(x)";
+        factor = true;
+      }
+      if (factor) out << '*';
+      switch (term.derivative) {
+      case Derivative::Time:
+        out << "∂t(";
+        break;
+      case Derivative::X:
+        out << "∂x(";
+        break;
+      case Derivative::Y:
+        out << "∂y(";
+        break;
+      case Derivative::Z:
+        out << "∂z(";
+        break;
+      case Derivative::Value:
+        break;
+      }
+      out << term.field.name();
+      if (term.derivative != Derivative::Value) out << ')';
+      first = false;
+    }
+    return first ? "0" : out.str();
+  }
+
+  static std::string format_equation(const Equation& equation) {
+    std::ostringstream out;
+    bool first = true;
+    for (const auto& term : equation.terms) {
+      if (term.coefficient == 0.) continue;
+      const bool negative = term.coefficient < 0.;
+      if (first) {
+        if (negative) out << '-';
+      } else {
+        out << (negative ? " - " : " + ");
+      }
+      const auto magnitude = std::abs(term.coefficient);
+      bool factor = magnitude != 1.;
+      if (factor) out << magnitude;
+      if (term.parameter) {
+        if (factor) out << '*';
+        out << term.parameter->name();
+        factor = true;
+      }
+      if (term.weight) {
+        if (factor) out << '*';
+        out << "c(x)";
+        factor = true;
+      }
+      if (factor) out << '*';
+      switch (term.derivative) {
+      case Derivative::Time:
+        out << "∂t(" << term.field.name() << ')';
+        break;
+      case Derivative::X:
+        out << "∂x(" << term.field.name() << ')';
+        break;
+      case Derivative::Y:
+        out << "∂y(" << term.field.name() << ')';
+        break;
+      case Derivative::Z:
+        out << "∂z(" << term.field.name() << ')';
+        break;
+      case Derivative::Value:
+        out << term.field.name();
+        break;
+      }
+      first = false;
+    }
+    if (first) out << '0';
+    out << " = 0";
+    return out.str();
+  }
+
   EquationSystem m_equations;
   std::optional<Material> m_default;
   std::vector<Assignment> m_assignments;

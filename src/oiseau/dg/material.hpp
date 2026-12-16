@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -47,6 +48,8 @@ class Material {
     if (const auto* value = find(parameter)) return *value;
     throw std::invalid_argument("Missing material parameter: " + parameter.name());
   }
+
+  std::span<const std::pair<Parameter, double>> values() const { return m_values; }
 
  private:
   const double* find(const Parameter& parameter) const {
