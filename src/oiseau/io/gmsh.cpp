@@ -6,10 +6,12 @@
 
 #include "oiseau/io/gmsh.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <istream>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -32,7 +34,8 @@ oiseau::mesh::CellType gmsh_celltype_to_oiseau_celltype(const std::size_t s) {
       {2, oiseau::mesh::CellKind::Triangle},    {3, oiseau::mesh::CellKind::Quadrilateral},
       {4, oiseau::mesh::CellKind::Tetrahedron}, {5, oiseau::mesh::CellKind::Hexahedron},
   };
-  auto it = gmsh_to_kind.find(s);
+  const auto* layout = lagrange_layout(s);
+  auto it = gmsh_to_kind.find(layout ? layout->linear_type : s);
   if (it == gmsh_to_kind.end()) {
     throw std::runtime_error("Unknown Gmsh cell type: " + std::to_string(s));
   }
@@ -56,6 +59,7 @@ oiseau::mesh::Mesh gmsh_read_from_stream(std::istream& f_handler) {
   std::vector<double> x;
   std::vector<std::vector<std::size_t>> conn;
   std::vector<oiseau::mesh::CellType> cell_types;
+  std::vector<std::vector<std::size_t>> geometry_nodes;
 
   std::unordered_map<std::size_t, std::size_t> node_indices;
   node_indices.reserve(file.nodes_section.num_nodes);
@@ -74,7 +78,11 @@ oiseau::mesh::Mesh gmsh_read_from_stream(std::istream& f_handler) {
   conn.reserve(file.elements_section.num_elements);
 
   for (const auto& block : file.elements_section.blocks) {
-    std::size_t elem_size = block.data.size() / block.num_elements_in_block;
+    if (block.num_elements_in_block == 0) continue;
+    const auto elem_size = block.data.size() / block.num_elements_in_block;
+    const auto type = detail::gmsh_celltype_to_oiseau_celltype(block.element_type);
+    const auto* layout = detail::lagrange_layout(block.element_type);
+    if (layout && geometry_nodes.empty()) geometry_nodes.resize(file.elements_section.num_elements);
     for (std::size_t i = 0; i < block.num_elements_in_block; ++i) {
       std::vector<std::size_t> tmp;
       tmp.reserve(elem_size - 1);
@@ -86,12 +94,20 @@ oiseau::mesh::Mesh gmsh_read_from_stream(std::istream& f_handler) {
         }
         tmp.push_back(node->second);
       }
-      cell_types.emplace_back(detail::gmsh_celltype_to_oiseau_celltype(block.element_type));
+      if (layout) {
+        auto& lattice = geometry_nodes.at(conn.size());
+        lattice.reserve(layout->permutation.size());
+        std::ranges::transform(layout->permutation, std::back_inserter(lattice),
+                               [&](auto node) { return tmp.at(node); });
+        tmp.resize(type->num_sub_entities(0));
+      }
+      cell_types.emplace_back(type);
       conn.emplace_back(std::move(tmp));
     }
   }
 
-  oiseau::mesh::Geometry geometry = oiseau::mesh::Geometry(std::move(x), 3);
+  oiseau::mesh::Geometry geometry =
+      oiseau::mesh::Geometry(std::move(x), 3, std::move(geometry_nodes));
   oiseau::mesh::Topology topology = oiseau::mesh::Topology(std::move(conn), std::move(cell_types));
   oiseau::mesh::Mesh mesh(std::move(topology), std::move(geometry));
   return mesh;

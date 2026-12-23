@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include <xtensor/containers/xadapt.hpp>
@@ -22,7 +23,30 @@ enum { PREFIX = '$' };
 namespace oiseau::io {
 
 namespace detail {
+// Gmsh 4.15 getElementProperties, sorted by local z, y, x for complete orders 2 and 3.
+const LagrangeLayout* lagrange_layout(std::size_t type) {
+  static const std::unordered_map<std::size_t, LagrangeLayout> layouts{
+      {8, {1, {0, 2, 1}}},
+      {9, {2, {0, 3, 1, 5, 4, 2}}},
+      {10, {3, {0, 4, 1, 7, 8, 5, 3, 6, 2}}},
+      {11, {4, {0, 4, 1, 6, 5, 2, 7, 9, 8, 3}}},
+      {12, {5, {0,  8,  1,  9,  20, 11, 3, 13, 2,  10, 21, 12, 22, 26,
+                23, 15, 24, 14, 4,  16, 5, 17, 25, 18, 7,  19, 6}}},
+      {26, {1, {0, 2, 3, 1}}},
+      {21, {2, {0, 3, 4, 1, 8, 9, 5, 7, 6, 2}}},
+      {36, {3, {0, 4, 5, 1, 11, 12, 13, 6, 10, 15, 14, 7, 3, 9, 8, 2}}},
+      {29, {4, {0, 4, 5, 1, 9, 16, 6, 8, 7, 2, 11, 17, 15, 18, 19, 13, 10, 14, 12, 3}}},
+      {92,
+       {5, {0,  8,  9,  1,  10, 32, 35, 14, 11, 33, 34, 15, 3,  19, 18, 2,  12, 36, 37, 16, 40, 56,
+            57, 44, 43, 59, 58, 45, 22, 49, 48, 20, 13, 39, 38, 17, 41, 60, 61, 47, 42, 63, 62, 46,
+            23, 50, 51, 21, 4,  24, 25, 5,  26, 52, 53, 28, 27, 55, 54, 29, 7,  31, 30, 6}}},
+  };
+  const auto found = layouts.find(type);
+  return found == layouts.end() ? nullptr : &found->second;
+}
+
 std::size_t gmsh_nodes_per_cell(const std::size_t s) {
+  if (const auto* layout = lagrange_layout(s)) return layout->permutation.size();
   switch (s) {
   case 1:
     return 2;  // line
@@ -169,6 +193,7 @@ ElementSection elements_handler(std::istream& f_handler, bool is_binary) {
     auto size = gmsh_nodes_per_cell(element_type);
     auto tmp_conn =
         from_file<std::size_t>(f_handler, (1 + size) * num_elements_in_block, is_binary);
+    if (!f_handler) throw std::runtime_error("Incomplete Gmsh element connectivity");
     blocks.emplace_back(entity_dim, entity_tag, element_type, num_elements_in_block,
                         std::move(tmp_conn));
   }

@@ -159,6 +159,12 @@ class GMSHFile {
 };
 
 namespace detail {
+struct LagrangeLayout {
+  std::size_t linear_type{};
+  std::vector<std::size_t> permutation;
+};
+const LagrangeLayout* lagrange_layout(std::size_t type);
+
 MeshFormatSection mesh_format_handler(std::istream& f_handler);
 PhysicalNamesSection physical_names_handler(std::istream& f_handler);
 EntitiesSection entities_handler(std::istream& f_handler, bool is_binary);

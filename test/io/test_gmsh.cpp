@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "oiseau/dg/space.hpp"
 #include "oiseau/io/gmsh.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -43,6 +44,40 @@ void expect_unit_right_triangle(const std::string& input) {
   EXPECT_EQ(c[1], 1.0);
   const double twice_area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   EXPECT_EQ(0.5 * twice_area, 0.5);
+}
+
+TEST(test_io, gmsh_preserves_curved_geometry_separately_from_topology) {
+  // Sparse tags, one linear boundary tag and a complete quadratic volume cell.
+  const auto mesh = io::gmsh_read_from_string(R"($MeshFormat
+4.1 0 8
+$EndMeshFormat
+$Nodes
+1 6 10 60
+2 1 0 6
+10 20 30 40 50 60
+0 0 0
+1 0 0
+0 1 0
+0.5 -0.15 0
+0.5 0.5 0
+0 0.5 0
+$EndNodes
+$Elements
+2 2 1 2
+1 2 1 1
+1 20 30
+2 1 9 1
+2 10 20 30 40 50 60
+$EndElements)");
+  EXPECT_EQ(mesh.topology().conn()[1], (std::vector<std::size_t>{0, 1, 2}));
+  const auto nodes = mesh.geometry().cell_nodes();
+  ASSERT_EQ(nodes.size(), 2u);
+  EXPECT_TRUE(nodes[0].empty());
+  EXPECT_EQ(nodes[1], (std::vector<std::size_t>{0, 3, 1, 5, 4, 2}));
+  const dg::Space space(mesh, 3);
+  const auto& cell = space.geometry().cell(1);
+  EXPECT_EQ(cell.order(), 2u);
+  EXPECT_NEAR(cell.evaluate({0, -1, 0}).point[1], -0.15, 1e-13);
 }
 
 TEST(test_io, gmsh_resolves_reordered_node_tags) {
