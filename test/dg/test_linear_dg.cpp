@@ -126,8 +126,8 @@ TEST(test_linear_dg, dielectric_interface_transmits_a_right_going_wave) {
     }
   };
 
-  for (bool nodal : {true, false}) {
-    const DG solver(space, problem, {.flux = flux, .collocate_faces = nodal});
+  for (auto mode : {dg::solver::FaceIntegration::Nodal, dg::solver::FaceIntegration::Quadrature}) {
+    const DG solver(space, problem, {.flux = flux, .face_integration = mode});
     auto state = solver.zero_state();
     xt::view(state.groups[0], 0, xt::all(), xt::all()).fill(1.0);
     auto workspace = solver.make_workspace();
@@ -369,11 +369,39 @@ TEST(test_linear_dg, nodal_flux_reads_both_traces_directly_from_the_state) {
     }
     out[0] = face.normal()[0] * face.interior(0);
   };
-  const DG solver(mesh, {1, 1}, equations, DG::Policies{.flux = flux});
+  const DG solver(
+      mesh, {1, 1}, equations,
+      DG::Policies{.flux = flux, .face_integration = dg::solver::FaceIntegration::Nodal});
   state = solver.zero_state();
   state.groups[0](0, 1, 0) = state.groups[0](1, 0, 0) = 1.0;
   solver.rhs(state);
   EXPECT_EQ(shared_traces, 2u);
+}
+
+TEST(test_linear_dg, policies_default_to_quadrature_face_sampling) {
+  using DG = dg::solver::LinearDG2D;
+  mesh::Mesh mesh{mesh::Topology({{0, 1, 2}}, {mesh::CellKind::Triangle}),
+                  mesh::Geometry({{0, 0}, {1, 0}, {0, 1}})};
+  const dg::Space space(mesh, 2);
+  const dg::Field u{"u"};
+  const dg::EquationSystem equations({u}, {dg::dt(u) == -dg::dx(u)});
+  const auto flux = [](const DG::FaceSample& face, std::span<double> out) {
+    out[0] = face.interior(0) * face.interior(0);
+  };
+  const DG policy_default(space, equations, DG::Policies{.flux = flux});
+  const DG explicit_quadrature(
+      space, equations,
+      DG::Policies{.flux = flux, .face_integration = dg::solver::FaceIntegration::Quadrature});
+  const DG convenience_default(space, equations, DG::NumericalFlux{flux});
+  const DG nodal(space, equations, DG::NumericalFlux{flux}, {}, dg::solver::FaceIntegration::Nodal);
+  const auto state = policy_default.initial_state(u, [](double x, double) { return x * x; });
+  const auto expected = explicit_quadrature.rhs(state);
+  const auto actual = policy_default.rhs(state);
+  const auto convenience = convenience_default.rhs(state);
+  const auto nodal_rhs = nodal.rhs(state);
+  EXPECT_TRUE(xt::allclose(actual.groups[0], expected.groups[0], 0.0, 1e-12));
+  EXPECT_TRUE(xt::allclose(actual.groups[0], convenience.groups[0], 0.0, 1e-12));
+  EXPECT_FALSE(xt::allclose(actual.groups[0], nodal_rhs.groups[0], 0.0, 1e-10));
 }
 
 TEST(test_linear_dg, nodal_boundary_updates_only_the_exterior_trace) {

@@ -49,7 +49,6 @@ int main(int argc, char** argv) {
                       Solver::Policies{
                           .flux = Solver::rusanov([](const auto&) { return 1.0; }),
                           .boundary_state = pec_cavity::pec_wall_3d,
-                          .collocate_faces = false,
                       });
 
   const auto initial = cavity.initial_state(ez, [](double x, double y, double) {

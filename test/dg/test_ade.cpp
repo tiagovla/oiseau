@@ -138,8 +138,8 @@ TEST(test_ade, local_fields_follow_active_rows_and_stay_out_of_faces) {
     out[0] = face.average_flux(0);
     out[1] = face.average_flux(1);
   };
-  for (bool nodal : {true, false}) {
-    const DG solver(space, problem, {.flux = flux, .collocate_faces = nodal});
+  for (auto mode : {dg::solver::FaceIntegration::Nodal, dg::solver::FaceIntegration::Quadrature}) {
+    const DG solver(space, problem, {.flux = flux, .face_integration = mode});
     const auto blocks = solver.auxiliary_blocks();
     ASSERT_EQ(blocks.size(), 2u);
     auto u = solver.initial_state(e, [](double x) { return x; });

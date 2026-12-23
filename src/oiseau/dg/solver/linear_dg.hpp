@@ -96,19 +96,13 @@ class LinearDG {
   struct Policies {
     NumericalFlux flux{};
     BoundaryState boundary_state{};
-    /**
-     * @brief Samples face fluxes directly at aligned nodes on matching cell types and orders.
-     * @details Set to `false` to integrate every face by quadrature, for example for a nonlinear
-     * flux.
-     */
-    bool collocate_faces = true;
+    /** @brief Face flux sampling. Defaults to quadrature for nonlinear flux accuracy. */
+    FaceIntegration face_integration = FaceIntegration::Quadrature;
   };
 
   /**
    * @brief Constructs a solver from cell orders and solver policies.
-   * @details Supply `flux`. The `Policies`
-   * overloads use nodal sampling with quadrature fallback by default. The wave-speed and
-   * numerical-flux overloads default to quadrature on every face.
+   * @details Supply `flux`. All constructor overloads use quadrature sampling by default.
    */
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            Policies policies);
@@ -197,9 +191,9 @@ class LinearDG {
 
 /** @brief Solver for intervals. */
 using LinearDG1D = LinearDG<1>;
-/** @brief Solver for affine triangles and parallelograms. */
+/** @brief Solver for triangles and quadrilaterals with polynomial geometry. */
 using LinearDG2D = LinearDG<2>;
-/** @brief Solver for affine tetrahedra and parallelepipeds. */
+/** @brief Solver for tetrahedra and hexahedra with polynomial geometry. */
 using LinearDG3D = LinearDG<3>;
 
 }  // namespace oiseau::dg::solver

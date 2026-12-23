@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
                       Solver::Policies{
                           .flux = pec_cavity::tm_upwind_flux,
                           .boundary_state = pec_cavity::pec_wall_tm,
+                          .face_integration = solver::FaceIntegration::Nodal,
                       });
 
   const auto initial = cavity.initial_state(ez, [](double x, double y) {

@@ -278,8 +278,11 @@ TEST_P(DGIntegrationTest, nodal_face_flux_matches_quadrature_for_discontinuous_s
     exterior_trace[0] = -interior_trace[0];
   };
   const LinearDG2D quadrature(space, equations, flux, boundary);
-  const LinearDG2D nodal(space, equations,
-                         LinearDG2D::Policies{.flux = flux, .boundary_state = boundary});
+  const LinearDG2D nodal(
+      space, equations,
+      LinearDG2D::Policies{.flux = flux,
+                           .boundary_state = boundary,
+                           .face_integration = dg::solver::FaceIntegration::Nodal});
   auto state = nodal.initial_state(u, [](double x, double y) { return x * x + y; });
   const auto& cell = integration.cell(1);
   state.groups[cell.group_index](cell.group_cell_index, 0, 0) += 3.0;

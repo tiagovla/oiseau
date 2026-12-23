@@ -106,7 +106,8 @@ struct LinearDG<Dimension>::Impl {
     const auto groups = space->element_groups();
     group_operators.reserve(groups.size());
     std::ranges::transform(groups, std::back_inserter(group_operators), [this](const auto& group) {
-      return GroupOperators(group, integration, policies.collocate_faces, materials);
+      return GroupOperators(group, integration, policies.face_integration == FaceIntegration::Nodal,
+                            materials);
     });
   }
 
@@ -179,7 +180,8 @@ struct LinearDG<Dimension>::Impl {
                            std::span<const std::size_t> columns) const {
     const auto fields = scratch.interior_trace.size();
     const auto node_count = cell.node_count;
-    const auto* interior_nodal = policies.collocate_faces ? face.interior_nodal.get() : nullptr;
+    const auto* interior_nodal =
+        policies.face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
     const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
     const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
@@ -258,7 +260,7 @@ LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& ord
     : LinearDG(mesh, orders, std::move(equations),
                Policies{.flux = std::move(numerical_flux),
                         .boundary_state = std::move(boundary_state),
-                        .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
+                        .face_integration = face_integration}) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(const Space& space, EquationSystem equations, WaveSpeed wave_speed,
@@ -273,7 +275,7 @@ LinearDG<Dimension>::LinearDG(const Space& space, EquationSystem equations,
     : LinearDG(space, std::move(equations),
                Policies{.flux = std::move(numerical_flux),
                         .boundary_state = std::move(boundary_state),
-                        .collocate_faces = face_integration == FaceIntegration::Nodal}) {}
+                        .face_integration = face_integration}) {}
 
 template <std::size_t Dimension>
 LinearDG<Dimension>::LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders,
