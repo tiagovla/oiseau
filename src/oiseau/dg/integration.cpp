@@ -29,14 +29,13 @@
 
 #include "oiseau/dg/connectivity.hpp"
 #include "oiseau/dg/detail/cell_mapping.hpp"
-#include "oiseau/dg/detail/face_quadrature.hpp"
+#include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/mesh.hpp"
 #include "oiseau/mesh/topology.hpp"
-#include "oiseau/utils/integration.hpp"
 #include "oiseau/utils/logging.hpp"
 
 namespace oiseau::dg {
@@ -111,70 +110,6 @@ std::vector<Point> reference_vertex_coordinates(mesh::CellType type,
     }
   }
   return output;
-}
-
-Integration::QuadratureRule make_face_quadrature(mesh::CellKind face_kind, unsigned order) {
-  using mesh::CellKind;
-  if (face_kind == CellKind::Point) {
-    return {.nodes = Matrix::from_shape({1, 0}), .weights = Matrix{1.0}};
-  }
-  if (order > (static_cast<unsigned>(std::numeric_limits<int>::max()) - 2U) / 2U) {
-    throw std::invalid_argument("Polynomial order is too large for DG face quadrature");
-  }
-  const auto degree = static_cast<int>(2U * order + 1U);
-  if (face_kind == CellKind::Triangle) {
-    auto [nodes, weights] = utils::integration::triangle_cubature(degree);
-    return {.nodes = std::move(nodes), .weights = std::move(weights)};
-  }
-
-  auto [nodes, weights] = utils::integration::quadrature(degree);
-  if (face_kind == CellKind::Interval) {
-    return {.nodes = std::move(nodes), .weights = std::move(weights)};
-  }
-  if (face_kind != CellKind::Quadrilateral) {
-    throw std::logic_error("Integration does not support this face shape");
-  }
-
-  const auto count = nodes.size();
-  Matrix square_nodes = Matrix::from_shape({count * count, std::size_t{2}});
-  Matrix square_weights = Matrix::from_shape({count * count});
-  for (std::size_t i = 0; i < count; ++i) {
-    for (std::size_t j = 0; j < count; ++j) {
-      const auto q = i * count + j;
-      square_nodes(q, 0) = nodes(i);
-      square_nodes(q, 1) = nodes(j);
-      square_weights(q) = weights(i) * weights(j);
-    }
-  }
-  return {.nodes = std::move(square_nodes), .weights = std::move(square_weights)};
-}
-
-std::array<double, 4> corner_weights(std::size_t corners, const Matrix& nodes, std::size_t q) {
-  if (corners == 2) {
-    const auto u = 0.5 * (1.0 + nodes(q));
-    return {1.0 - u, u, 0.0, 0.0};
-  }
-  const auto u = 0.5 * (1.0 + nodes(q, 0));
-  const auto v = 0.5 * (1.0 + nodes(q, 1));
-  if (corners == 3) return {1.0 - u - v, u, v, 0.0};
-  return {(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v};
-}
-
-Matrix face_points(std::span<const Point> cell_vertices, std::span<const int> face_vertices,
-                   std::size_t dimension, const FacePermutation& permutation,
-                   const Matrix& face_nodes) {
-  if (face_vertices.size() == 1) return Matrix{cell_vertices[face_vertices.front()][0]};
-  Matrix points = xt::zeros<double>({face_nodes.shape()[0], dimension});
-  for (std::size_t q = 0; q < face_nodes.shape()[0]; ++q) {
-    const auto weights = corner_weights(face_vertices.size(), face_nodes, q);
-    for (std::size_t corner = 0; corner < face_vertices.size(); ++corner) {
-      const auto& vertex = cell_vertices[face_vertices[permutation[corner]]];
-      for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
-        points(q, reference_axis) += weights[corner] * vertex[reference_axis];
-      }
-    }
-  }
-  return points;
 }
 
 FacePermutation face_permutation(std::span<const std::size_t> neighbor_positions,
