@@ -55,14 +55,12 @@ class LinearFlux {
     initialize_normal_flux_operators(integration, equations.fields().size(), materials);
   }
 
-  const FaceFluxOperators& face_operators(std::size_t cell, std::size_t local_face) const {
-    return m_faces[cell][local_face];
+  std::span<const FaceFluxOperators> face_operators(std::size_t cell) const {
+    return m_faces[cell];
   }
 
-  // Compute the physical flux for one equation and map it to reference coordinates.
-  std::array<double, Dimension> reference_flux_at_node(
-      const double* node_values, std::size_t fields, std::size_t equation,
-      const std::array<double, 9>& inverse_jacobian) const {
+  std::array<double, Dimension> physical_flux_at_node(const double* node_values, std::size_t fields,
+                                                      std::size_t equation) const {
     std::array<double, Dimension> physical_flux{};
     for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
       for (std::size_t field = 0; field < fields; ++field) {
@@ -70,6 +68,14 @@ class LinearFlux {
             m_flux_matrices[physical_axis][equation][field] * node_values[field];
       }
     }
+    return physical_flux;
+  }
+
+  // Compute the physical flux for one equation and map it to reference coordinates.
+  std::array<double, Dimension> reference_flux_at_node(
+      const double* node_values, std::size_t fields, std::size_t equation,
+      const std::array<double, 9>& inverse_jacobian) const {
+    const auto physical_flux = physical_flux_at_node(node_values, fields, equation);
     std::array<double, Dimension> reference_flux{};
     for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
       for (std::size_t physical_axis = 0; physical_axis < Dimension; ++physical_axis) {
@@ -168,14 +174,16 @@ class LinearFlux {
       auto& cell = m_faces.emplace_back();
       if (!cell_rule.has_group()) continue;
 
-      cell.reserve(cell_rule.faces.size());
-      for (const auto& face_rule : cell_rule.faces) {
-        auto& face = cell.emplace_back();
-        face.interior_material = &materials.at(index);
-        face.exterior_material =
-            &materials.at(face_rule.is_boundary() ? index : face_rule.neighbor_cell);
-        std::copy_n(face_rule.outward_normal.begin(), Dimension, face.normal.begin());
-        initialize_normal_flux_matrix(face, fields);
+      cell.reserve(cell_rule.face_rules().size());
+      for (const auto& face_rule : cell_rule.face_rules()) {
+        for (std::size_t q = 0; q < face_rule.normal_count(); ++q) {
+          auto& face = cell.emplace_back();
+          face.interior_material = &materials.at(index);
+          face.exterior_material =
+              &materials.at(face_rule.is_boundary() ? index : face_rule.neighbor_cell);
+          std::copy_n(face_rule.normal(q).begin(), Dimension, face.normal.begin());
+          initialize_normal_flux_matrix(face, fields);
+        }
       }
     }
   }

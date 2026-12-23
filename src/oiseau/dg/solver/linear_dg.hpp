@@ -14,6 +14,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "oiseau/dg/connectivity.hpp"
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/material.hpp"
@@ -98,6 +99,8 @@ class LinearDG {
     BoundaryState boundary_state{};
     /** @brief Face flux sampling. Defaults to quadrature for nonlinear flux accuracy. */
     FaceIntegration face_integration = FaceIntegration::Quadrature;
+    /** @brief Couple geometrically matching unmatched faces, including hanging nodes. */
+    FaceMatching face_matching = FaceMatching::VertexIds;
   };
 
   /**

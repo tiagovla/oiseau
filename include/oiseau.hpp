@@ -13,6 +13,7 @@
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/material.hpp"
 #include "oiseau/dg/physics/dispersion.hpp"
 #include "oiseau/dg/physics/pml.hpp"

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <vector>
 #include <xtensor/containers/xarray.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
@@ -21,9 +22,12 @@
 #include "oiseau/mesh/mesh.hpp"
 
 namespace oiseau::dg {
+namespace detail {
+class FaceRuleBuilder;
+}
 
 /**
- * @brief Precomputed volume and face integration operators for affine 1D, 2D, and 3D DG cells.
+ * @brief Precomputed volume and face integration operators for 1D, 2D, and 3D DG cells.
  * @details The rules follow the supplied Space cell groups and can be reused by
  * different equation systems on the same space. Rules own their data and can outlive
  * construction inputs. Rebuild after mesh edits. Cell references borrow this Integration.
@@ -62,9 +66,9 @@ class Integration {
   /**
    * @brief Weights and nodes on the canonical point, line, triangle, or square.
    * @details A point has a single unit weight and no local coordinates. For other shapes,
-   * the rule integrates degree @f$2p+1@f$ exactly, per coordinate on the square.
+   * the rule integrates at least degree @f$2p+1@f$ exactly, per coordinate on the square.
    * Here @f$p@f$ is the higher of the adjacent cell orders on an interior face and
-   * the local cell order on a boundary face.
+   * the local cell order on a boundary face. Curved and oblique patches can require higher orders.
    */
   using QuadratureRule = detail::QuadratureRule;
 
@@ -95,10 +99,10 @@ class Integration {
     std::array<Matrix, 3> stiffness, derivative;
   };
 
-  /** @brief Integration data for one physical cell face. */
+  /** @brief Integration data for one physical cell face or a portion of it. */
   struct FaceRule {
-    /** @brief Outward unit normal, padded to three coordinates. */
-    std::array<double, 3> outward_normal{};
+    /** @brief Parent face in the cell type's local order. */
+    std::size_t local_face = 0;
     /** @brief Mesh index of the neighbor cell, or Connectivity::no_neighbor on a boundary. */
     std::size_t neighbor_cell = Connectivity::no_neighbor;
     /** @brief Interior reference face rule for the local cell. */
@@ -113,31 +117,53 @@ class Integration {
     std::shared_ptr<const NodalFaceRule> interior_nodal;
     /** @brief Neighbor gather at the interior nodal points, or nullptr on a boundary. */
     std::shared_ptr<const NodalFaceRule> exterior_nodal;
-    /** @brief Ratio of physical face measure to canonical face measure. */
-    double weight_scale = 0.0;
-    /** @brief The face weight scale divided by @f$|\det J|@f$ to scale the reference lift. */
-    double lift_scale = 0.0;
+
+    /** @return Number of cached normals, one for an affine face or one per sample. */
+    std::size_t normal_count() const { return surface ? surface->normals.size() : 1; }
+    /** @return Outward unit normal at a quadrature point. */
+    const std::array<double, 3>& normal(std::size_t q) const {
+      return surface ? surface->normals[q] : outward_normal;
+    }
 
     /** @return Number of quadrature points on the face. */
     std::size_t point_count() const { return interior->quadrature->weights.size(); }
-    /**
-     * @brief Returns a quadrature weight scaled by the physical face measure ratio.
-     * @param q Quadrature point index.
-     */
+    /** @brief Returns a quadrature weight scaled by the physical face measure ratio. */
     double physical_weight(std::size_t q) const {
-      return weight_scale * interior->quadrature->weights(q);
+      return surface ? surface->weights[q] : weight_scale * interior->quadrature->weights(q);
     }
-    /**
-     * @brief Returns an entry of the physical lift for the local cell.
-     * @param q Quadrature point index.
-     * @param node Local test node index.
-     */
+    /** @brief Returns an entry of the physical lift for the local cell. */
     double physical_lift(std::size_t q, std::size_t node) const {
-      return lift_scale * interior->lift(q, node);
+      return surface ? surface->lift(q, node) : lift_scale * interior->lift(q, node);
+    }
+
+    /** @return Scale for the collocated reference lift, if this face has nodal rules. */
+    double nodal_lift_scale() const {
+      if (!interior_nodal || surface) {
+        throw std::logic_error("Nodal face lift scale is unavailable for this face");
+      }
+      return lift_scale;
     }
 
     /** @return True if the face has no neighbor cell. */
     bool is_boundary() const { return neighbor_cell == Connectivity::no_neighbor; }
+
+   private:
+    friend class detail::FaceRuleBuilder;
+    /** @brief Physical quadrature data for a non-affine face or a mortar. */
+    struct SurfaceRule {
+      std::vector<std::array<double, 3>> normals;
+      std::vector<double> weights;
+      Matrix lift;
+    };
+
+    /** @brief Physical samples when constant scaling is insufficient. */
+    std::shared_ptr<const SurfaceRule> surface;
+    /** @brief Outward unit normal for constant geometry. */
+    std::array<double, 3> outward_normal{};
+    /** @brief Ratio of physical face measure to canonical face measure. */
+    double weight_scale = 0.0;
+    /** @brief Face weight scale divided by @f$|\det J|@f$. */
+    double lift_scale = 0.0;
   };
 
   /** @brief Volume and face integration data for one mesh cell. */
@@ -148,13 +174,21 @@ class Integration {
     std::size_t group_cell_index = 0;
     /** @brief Shared reference volume operators, or @c nullptr for an inactive cell. */
     std::shared_ptr<const ReferenceRule> reference;
-    /** @brief Absolute Jacobian determinant used to scale volume integrals. */
+    /** @brief Present for non-affine mappings. Scalar metrics below then refer to the center. */
+    std::shared_ptr<const MappedVolume> mapped;
+    /** @brief Absolute Jacobian determinant used to scale affine volume integrals. */
     double volume_jacobian = 0.0;
     /** @brief Padded row-major 3 by 3 inverse Jacobian @f$\partial(r,s,t)/\partial(x,y,z)@f$. */
     std::array<double, 9> inverse_jacobian{};
 
     /** @return True if the cell belongs to a Space element group. */
     bool has_group() const { return group_index != Connectivity::no_neighbor; }
+    /** @return Number of parent faces before subdivision into mortars. */
+    std::size_t local_face_count() const {
+      return m_face_rules.empty() ? 0 : m_face_rules.back().local_face + 1;
+    }
+    /** @return Flat face rules; split parent faces have one entry per mortar. */
+    std::span<const FaceRule> face_rules() const { return m_face_rules; }
     /** @return Number of cell nodes, or zero for an inactive cell. */
     std::size_t node_count() const { return reference ? reference->mass.shape()[0] : 0; }
     /** @return Physical mass matrix, or an empty matrix for an inactive cell. */
@@ -179,8 +213,11 @@ class Integration {
     std::vector<double> weak_derivative_y;
     /** @brief Physical weak derivative @f$M^{-1}S_z@f$, stored as [test node, trial node]. */
     std::vector<double> weak_derivative_z;
-    /** @brief Face rules in local face order. */
-    std::vector<FaceRule> faces;
+
+   private:
+    friend class detail::FaceRuleBuilder;
+    /** @brief Flat face rules in parent-face order, with one entry per mortar patch. */
+    std::vector<FaceRule> m_face_rules;
   };
 
   /**
@@ -197,11 +234,12 @@ class Integration {
 
   /**
    * @brief Builds integration rules for the cells in a DG space.
+   * @param face_matching Search unmatched faces for geometric interfaces.
    * @param space Provides the mesh, DG cell groups and polynomial orders.
    * @throws std::invalid_argument If a neighboring cell is missing from the space or a
    * polynomial order is too large for face quadrature.
    */
-  explicit Integration(const Space& space);
+  explicit Integration(const Space& space, FaceMatching face_matching = FaceMatching::VertexIds);
 
   /**
    * @return Rules in mesh cell order. Cells outside the Space have empty matrices.

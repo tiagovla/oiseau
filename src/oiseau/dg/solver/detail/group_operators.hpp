@@ -48,7 +48,8 @@ class GroupOperators {
       : m_cells(group.cell_indices), m_materials(materials) {
     const auto& first = integration.cell(group.cell_indices.front());
     const auto nodes = first.node_count();
-    const auto faces = group_nodal_faces(group, integration, first.faces.size(), collocate_faces);
+    const auto faces =
+        group_nodal_faces(group, integration, first.local_face_count(), collocate_faces);
     auto samples = Dimension * nodes;
     m_face_columns.resize(faces.size());
     for (std::size_t f = 0; f < faces.size(); ++f) {
@@ -102,10 +103,10 @@ class GroupOperators {
                                     std::span<const double> correction, std::size_t node_count,
                                     std::span<double> derivative) {
     const auto fields = correction.size();
-    const auto* lift = face.interior->lift.data() + sample * node_count;
     for (std::size_t test = 0; test < node_count; ++test) {
+      const auto lift = face.physical_lift(sample, test);
       for (std::size_t equation = 0; equation < fields; ++equation) {
-        derivative[test * fields + equation] -= face.lift_scale * lift[test] * correction[equation];
+        derivative[test * fields + equation] -= lift * correction[equation];
       }
     }
   }
@@ -120,8 +121,8 @@ class GroupOperators {
     // A mixed-order interface can require quadrature on only some cells of the group.
     for (const auto index : group.cell_indices) {
       const auto& cell = integration.cell(index);
-      for (std::size_t f = 0; f < face_count; ++f) {
-        if (!faces[f]) faces[f] = cell.faces[f].interior_nodal.get();
+      for (const auto& face : cell.face_rules()) {
+        if (!faces[face.local_face]) faces[face.local_face] = face.interior_nodal.get();
       }
     }
     return faces;

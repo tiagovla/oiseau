@@ -29,6 +29,8 @@
 
 #include "oiseau/dg/connectivity.hpp"
 #include "oiseau/dg/detail/cell_mapping.hpp"
+#include "oiseau/dg/detail/face_mapping.hpp"
+#include "oiseau/dg/detail/mapped_volume.hpp"
 #include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
@@ -91,27 +93,6 @@ ReferenceOperators make_reference_operators(mesh::CellKind kind, unsigned order)
           .faces = {}};
 }
 
-std::vector<Point> reference_vertex_coordinates(mesh::CellType type,
-                                                const std::vector<std::size_t>& mesh_vertices) {
-  const auto vertices = detail::reference_ordered_vertices(type, mesh_vertices);
-  const auto reference = nodal::get_ref_element(ref_type_for(type->kind()), 1);
-  const auto& nodes = reference->r();
-  const auto dimension = static_cast<std::size_t>(type->dimension());
-  std::vector<Point> output(mesh_vertices.size());
-  for (std::size_t reference_vertex = 0; reference_vertex < vertices.size(); ++reference_vertex) {
-    const auto position = std::ranges::find(mesh_vertices, vertices[reference_vertex]);
-    if (position == mesh_vertices.end()) {
-      throw std::logic_error("Reference vertex is missing from mesh connectivity");
-    }
-    const auto mesh_vertex = static_cast<std::size_t>(position - mesh_vertices.begin());
-    for (std::size_t reference_axis = 0; reference_axis < dimension; ++reference_axis) {
-      output[mesh_vertex][reference_axis] =
-          dimension == 1 ? nodes(reference_vertex) : nodes(reference_vertex, reference_axis);
-    }
-  }
-  return output;
-}
-
 FacePermutation face_permutation(std::span<const std::size_t> neighbor_positions,
                                  std::size_t corners) {
   if (neighbor_positions.size() != corners) {
@@ -138,6 +119,7 @@ Matrix interpolation_on_points(const ReferenceOperators& operators, const Matrix
 
 Matrix physical_stiffness(const Integration::CellRule& cell, std::size_t physical_axis) {
   if (!cell.reference) return {};
+  if (cell.mapped) return cell.mapped->stiffness[physical_axis];
   const auto& reference = *cell.reference;
   const auto has_s = reference.stiffness_s.dimension() == 2;
   const auto has_t = reference.stiffness_t.dimension() == 2;
@@ -161,7 +143,6 @@ std::vector<ReferenceOperators> make_group_operators(const mesh::Topology& topol
                                                      int face_dimension,
                                                      std::span<Integration::CellRule> cells) {
   const auto cell_types = topology.cell_types();
-  const auto connectivity = topology.conn();
   std::vector<ReferenceOperators> reference_operators;
   reference_operators.reserve(groups.size());
   for (std::size_t group_index = 0; group_index < groups.size(); ++group_index) {
@@ -169,8 +150,7 @@ std::vector<ReferenceOperators> make_group_operators(const mesh::Topology& topol
     auto& reference =
         reference_operators.emplace_back(make_reference_operators(group.kind, group.order));
     const auto first_cell = group.cell_indices.front();
-    reference.vertices =
-        reference_vertex_coordinates(cell_types[first_cell], connectivity[first_cell]);
+    reference.vertices = reference_corners(cell_types[first_cell]);
     reference.faces = cell_types[first_cell]->get_entity_vertices(face_dimension);
     for (std::size_t row = 0; row < group.cell_indices.size(); ++row) {
       auto& cell_rule = cells[group.cell_indices[row]];
@@ -183,6 +163,12 @@ std::vector<ReferenceOperators> make_group_operators(const mesh::Topology& topol
 
 void set_weak_derivative(std::vector<double>& derivative, const Integration::CellRule& cell,
                          std::size_t dimension, std::size_t physical_axis) {
+  if (cell.mapped) {
+    const Matrix weak =
+        xt::linalg::dot(cell.mapped->inverse_mass, cell.mapped->stiffness[physical_axis]);
+    derivative.assign(weak.begin(), weak.end());
+    return;
+  }
   const auto nodes = cell.node_count();
   const auto& reference = *cell.reference;
   const auto& inverse_jacobian = cell.inverse_jacobian;
@@ -203,10 +189,13 @@ void set_weak_derivative(std::vector<double>& derivative, const Integration::Cel
   }
 }
 
-void set_volume_rule(Integration::CellRule& cell,
-                     const std::shared_ptr<const Integration::ReferenceRule>& reference,
+void set_volume_rule(Integration::CellRule& cell, const ReferenceOperators& reference,
                      const Geometry::CellGeometry& geometry) {
-  cell.reference = reference;
+  cell.reference = reference.volume;
+  if (!geometry.is_affine()) {
+    cell.mapped = std::make_shared<const Integration::MappedVolume>(
+        make_mapped_volume(geometry, *reference.element, *reference.volume));
+  }
   cell.volume_jacobian = std::abs(geometry.determinant());
   cell.inverse_jacobian = geometry.inverse_jacobian();
 
@@ -302,6 +291,37 @@ std::vector<std::size_t> matching_volume_nodes(const Matrix& points, const Matri
   return nodes;
 }
 
+// Map a canonical line, triangle or square into the parent reference cell.
+std::vector<Point> patch_vertices(const ReferenceOperators& reference, std::size_t face,
+                                  std::span<const std::array<double, 2>> coordinates,
+                                  std::size_t dimension) {
+  Matrix nodes = dimension == 2 ? Matrix::from_shape({coordinates.size()})
+                                : Matrix::from_shape({coordinates.size(), dimension - 1});
+  for (std::size_t i = 0; i < coordinates.size(); ++i) {
+    std::copy_n(coordinates[i].begin(), dimension - 1, nodes.data() + i * (dimension - 1));
+  }
+  const auto points = face_points(reference.vertices, reference.faces[face], dimension,
+                                  identity_permutation, nodes);
+  std::vector<Point> vertices(coordinates.size());
+  for (std::size_t i = 0; i < vertices.size(); ++i) {
+    std::copy_n(points.data() + i * dimension, dimension, vertices[i].begin());
+  }
+  return vertices;
+}
+
+std::vector<Point> ordered_corners(const ReferenceOperators& reference, std::size_t face,
+                                   const FacePermutation& permutation) {
+  const auto& indices = reference.faces[face];
+  std::vector<Point> points(indices.size());
+  for (std::size_t i = 0; i < indices.size(); ++i)
+    points[i] = reference.vertices[indices[permutation[i]]];
+  return points;
+}
+
+}  // namespace
+
+namespace detail {
+
 class FaceRuleBuilder {
   using QuadratureRule = Integration::QuadratureRule;
   using ReferenceFaceRule = Integration::ReferenceFaceRule;
@@ -311,8 +331,11 @@ class FaceRuleBuilder {
 
  public:
   FaceRuleBuilder(std::span<const Space::ElementGroup> groups,
-                  std::span<const ReferenceOperators> references, std::size_t dimension)
-      : m_groups(groups), m_references(references), m_dimension(dimension) {}
+                  std::span<const ReferenceOperators> references, const Geometry& geometry)
+      : m_groups(groups),
+        m_references(references),
+        m_dimension(geometry.mesh().topology().dimension()),
+        m_geometry(geometry) {}
 
   void add_cell_faces(std::vector<Integration::CellRule>& cells, std::size_t cell_index,
                       std::span<const Connectivity::FaceConnection> face_connections,
@@ -320,53 +343,155 @@ class FaceRuleBuilder {
     auto& cell_rule = cells[cell_index];
     const auto group_index = cell_rule.group_index;
     const auto& local_faces = m_references[group_index].faces;
-    cell_rule.faces.reserve(local_faces.size());
+    cell_rule.m_face_rules.reserve(local_faces.size());
     for (std::size_t face_index = 0; face_index < local_faces.size(); ++face_index) {
       const auto& connection = face_connections[face_index];
-      auto& face_rule = cell_rule.faces.emplace_back();
-      const auto& face_geometry = geometry.faces()[face_index];
-      face_rule.outward_normal = face_geometry.outward_normal;
-      if (connection.exact) face_rule.neighbor_cell = connection.exact->neighbor_cell;
-
+      if (!connection.mortars.empty()) {
+        for (const auto& mortar : connection.mortars) {
+          add_mortar(cell_rule, cells.at(mortar.neighbor_cell), face_index, mortar, geometry);
+        }
+        continue;
+      }
+      auto& face_rule = cell_rule.m_face_rules.emplace_back();
+      face_rule.local_face = face_index;
       const auto corners = local_faces[face_index].size();
       auto neighbor_group = group_index;
       auto quadrature_order = m_groups[group_index].order;
       auto interior_permutation = identity_permutation;
       auto exterior_permutation = identity_permutation;
       if (connection.exact) {
-        const auto& neighbor = cells.at(connection.exact->neighbor_cell);
+        const auto& exact = *connection.exact;
+        face_rule.neighbor_cell = exact.neighbor_cell;
+        const auto& neighbor = cells.at(exact.neighbor_cell);
         if (!neighbor.has_group()) {
           throw std::invalid_argument("Integration neighbor cell is absent from Space");
         }
         neighbor_group = neighbor.group_index;
         quadrature_order = std::max(quadrature_order, m_groups[neighbor_group].order);
-        const auto permutation = face_permutation(connection.exact->vertex_permutation, corners);
+        const auto permutation = face_permutation(exact.vertex_permutation, corners);
         // Use the lower-indexed cell's face ordering in 3D so both cells sample the same
         // points in the same order, even for nonsymmetric cubature.
-        if (geometry.dimension() == 3 && connection.exact->neighbor_cell < cell_index) {
+        if (geometry.dimension() == 3 && exact.neighbor_cell < cell_index) {
           interior_permutation = inverse_face_permutation(permutation, corners);
         } else {
           exterior_permutation = permutation;
         }
       }
+      const auto* remote =
+          connection.exact ? &m_geometry.cell(connection.exact->neighbor_cell) : nullptr;
+      const auto geometry_order =
+          remote ? std::max(geometry.order(), remote->order()) : geometry.order();
+      quadrature_order += geometry_order - 1;
       face_rule.interior =
           face_reference(group_index, face_index, quadrature_order, interior_permutation);
-      face_rule.weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
-      face_rule.lift_scale = face_rule.weight_scale / cell_rule.volume_jacobian;
       if (connection.exact) {
         face_rule.exterior = face_reference(neighbor_group, connection.exact->neighbor_face,
                                             quadrature_order, exterior_permutation);
       }
+      if (cell_rule.mapped) {
+        const auto vertices =
+            ordered_corners(m_references[group_index], face_index, interior_permutation);
+        std::vector<Point> other;
+        if (remote && geometry_order > 1)
+          other = ordered_corners(m_references[neighbor_group], connection.exact->neighbor_face,
+                                  exterior_permutation);
+        set_surface_rule(face_rule, cell_rule, geometry, vertices, remote, other);
+        continue;
+      }
+
+      const auto& face_geometry = geometry.faces()[face_index];
+      face_rule.outward_normal = face_geometry.outward_normal;
+      face_rule.weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
+      face_rule.lift_scale = face_rule.weight_scale / cell_rule.volume_jacobian;
+      if (remote && !remote->is_affine()) continue;
       // Space groups are keyed by cell type and polynomial order.
       if (group_index != neighbor_group) continue;
-      set_nodal_face_rules(
-          face_rule, group_index, face_index,
-          connection.exact ? connection.exact->neighbor_face : Connectivity::no_neighbor,
-          interior_permutation, exterior_permutation);
+      const auto neighbor_face =
+          connection.exact ? connection.exact->neighbor_face : Connectivity::no_neighbor;
+      set_nodal_face_rules(face_rule, group_index, face_index, neighbor_face, interior_permutation,
+                           exterior_permutation);
     }
   }
 
  private:
+  static void set_surface_rule(Integration::FaceRule& face, const Integration::CellRule& cell,
+                               const Geometry::CellGeometry& geometry,
+                               std::span<const Point> vertices,
+                               const Geometry::CellGeometry* neighbor,
+                               std::span<const Point> other) {
+    const auto& quadrature = *face.interior->quadrature;
+    auto surface = std::make_shared<Integration::FaceRule::SurfaceRule>();
+    surface->normals.reserve(face.point_count());
+    surface->weights.reserve(face.point_count());
+    surface->lift = xt::linalg::dot(face.interior->trace, xt::transpose(cell.inverse_mass()));
+    for (std::size_t q = 0; q < face.point_count(); ++q) {
+      const auto uv = face_coordinates(vertices.size(), quadrature.nodes, q);
+      const auto sample = geometry.face_sample(vertices, uv);
+      if (neighbor && (geometry.order() > 1 || neighbor->order() > 1)) {
+        const auto remote = neighbor->face_sample(other, uv);
+        const auto scale = std::max(sample.measure, remote.measure);
+        if (std::abs(sample.measure - remote.measure) > node_tolerance * scale) {
+          throw std::invalid_argument("Curved interface surface Jacobians disagree");
+        }
+        for (std::size_t d = 0; d < geometry.dimension(); ++d) {
+          const auto tolerance = node_tolerance * std::max(1.0, std::abs(sample.point[d]));
+          if (std::abs(sample.point[d] - remote.point[d]) > tolerance ||
+              std::abs(sample.normal[d] + remote.normal[d]) > node_tolerance) {
+            throw std::invalid_argument("Incompatible curved interface geometry");
+          }
+        }
+      }
+      const auto weight = quadrature.weights(q) * sample.measure;
+      surface->normals.push_back(sample.normal);
+      surface->weights.push_back(weight);
+      for (std::size_t i = 0; i < cell.node_count(); ++i) surface->lift(q, i) *= weight;
+    }
+    face.surface = std::move(surface);
+  }
+
+  void add_mortar(Integration::CellRule& cell, const Integration::CellRule& neighbor,
+                  std::size_t face_index, const Connectivity::FaceConnection::Mortar& mortar,
+                  const Geometry::CellGeometry& geometry) {
+    if (!neighbor.has_group()) throw std::invalid_argument("Mortar neighbor is absent from Space");
+    const auto& local = m_references[cell.group_index];
+    const auto& remote = m_references[neighbor.group_index];
+    const auto vertices = patch_vertices(local, face_index, mortar.interior, m_dimension);
+    const auto other = patch_vertices(remote, mortar.neighbor_face, mortar.exterior, m_dimension);
+    // Restricting Q_p to an oblique patch can double its degree along a mortar axis.
+    const auto trace_order = [&](std::size_t group, std::size_t face, const auto& patch) {
+      const auto order = m_groups[group].order;
+      if (m_references[group].faces[face].size() != 4) return order;
+      for (std::size_t i = 0; i < patch.size(); ++i) {
+        const auto& a = patch[i];
+        const auto& b = patch[(i + 1) % patch.size()];
+        if (std::abs(a[0] - b[0]) > node_tolerance && std::abs(a[1] - b[1]) > node_tolerance) {
+          return 2U * order;
+        }
+      }
+      return order;
+    };
+    const auto& neighbor_geometry = m_geometry.cell(mortar.neighbor_cell);
+    const auto order =
+        std::max(geometry.order(), neighbor_geometry.order()) - 1 +
+        std::max(trace_order(cell.group_index, face_index, mortar.interior),
+                 trace_order(neighbor.group_index, mortar.neighbor_face, mortar.exterior));
+    const auto kind = canonical_face_kinds.at(vertices.size() - 1);
+    const auto quadrature =
+        std::make_shared<const QuadratureRule>(make_face_quadrature(kind, order));
+    const auto build = [&](const ReferenceOperators& reference, const std::vector<Point>& corners) {
+      constexpr std::array indices{0, 1, 2, 3};
+      const auto points = face_points(corners, std::span(indices).first(corners.size()),
+                                      m_dimension, identity_permutation, quadrature->nodes);
+      return build_reference(reference, quadrature, points);
+    };
+    auto& face = cell.m_face_rules.emplace_back();
+    face.local_face = face_index;
+    face.neighbor_cell = mortar.neighbor_cell;
+    face.interior = build(local, vertices);
+    face.exterior = build(remote, other);
+    set_surface_rule(face, cell, geometry, vertices, &neighbor_geometry, other);
+  }
+
   void set_nodal_face_rules(Integration::FaceRule& face_rule, std::size_t group_index,
                             std::size_t face_index, std::size_t neighbor_face,
                             const FacePermutation& interior_permutation,
@@ -403,6 +528,14 @@ class FaceRuleBuilder {
     }
     const auto points =
         face_points(reference.vertices, vertices, m_dimension, permutation, quadrature->nodes);
+    auto rule = build_reference(reference, quadrature, points);
+    m_face_rules.emplace(key, rule);
+    return rule;
+  }
+
+  static std::shared_ptr<const ReferenceFaceRule> build_reference(
+      const ReferenceOperators& reference, const std::shared_ptr<const QuadratureRule>& quadrature,
+      const Matrix& points) {
     Matrix trace = interpolation_on_points(reference, points);
     Matrix lift = xt::linalg::dot(trace, xt::transpose(reference.volume->inverse_mass));
     for (std::size_t q = 0; q < quadrature->weights.size(); ++q) {
@@ -410,10 +543,8 @@ class FaceRuleBuilder {
         lift(q, node) *= quadrature->weights(q);
       }
     }
-    auto rule = std::make_shared<const ReferenceFaceRule>(ReferenceFaceRule{
+    return std::make_shared<const ReferenceFaceRule>(ReferenceFaceRule{
         .quadrature = quadrature, .trace = std::move(trace), .lift = std::move(lift)});
-    m_face_rules.emplace(key, rule);
-    return rule;
   }
 
   std::shared_ptr<const NodalFaceRule> nodal_face_reference(std::size_t group_index,
@@ -451,6 +582,7 @@ class FaceRuleBuilder {
   std::span<const Space::ElementGroup> m_groups;
   std::span<const ReferenceOperators> m_references;
   std::size_t m_dimension;
+  const Geometry& m_geometry;
   std::map<std::pair<mesh::CellKind, unsigned>, std::shared_ptr<const QuadratureRule>>
       m_quadratures;
   std::map<FaceKey, std::shared_ptr<const ReferenceFaceRule>> m_face_rules;
@@ -458,7 +590,7 @@ class FaceRuleBuilder {
   std::map<NodalKey, std::shared_ptr<const NodalFaceRule>> m_nodal_faces;
 };
 
-}  // namespace
+}  // namespace detail
 
 Integration::Integration(const mesh::Mesh& mesh, const Space& space,
                          const Connectivity& connectivity, const Geometry& geometry) {
@@ -474,27 +606,34 @@ Integration::Integration(const mesh::Mesh& mesh, const Space& space,
   m_cells.resize(cell_count);
   const auto reference_operators = make_group_operators(topology, groups, dimension - 1, m_cells);
 
-  FaceRuleBuilder face_rules(groups, reference_operators, static_cast<std::size_t>(dimension));
+  detail::FaceRuleBuilder face_rules(groups, reference_operators, geometry);
   for (std::size_t cell_index = 0; cell_index < cell_count; ++cell_index) {
     auto& cell_rule = m_cells[cell_index];
     if (!cell_rule.has_group()) continue;
 
     const auto& cell_geometry = geometry.cell(cell_index);
-    set_volume_rule(cell_rule, reference_operators[cell_rule.group_index].volume, cell_geometry);
-    face_rules.add_cell_faces(m_cells, cell_index, connectivity.faces(cell_index), cell_geometry);
+    set_volume_rule(cell_rule, reference_operators[cell_rule.group_index], cell_geometry);
+  }
+  for (std::size_t cell_index = 0; cell_index < cell_count; ++cell_index) {
+    if (!m_cells[cell_index].has_group()) continue;
+    face_rules.add_cell_faces(m_cells, cell_index, connectivity.faces(cell_index),
+                              geometry.cell(cell_index));
   }
 }
 
-Integration::Integration(const Space& space)
-    : Integration(space.mesh(), space, Connectivity(space.mesh()), Geometry(space.mesh())) {}
+Integration::Integration(const Space& space, FaceMatching face_matching)
+    : Integration(space.mesh(), space, Connectivity(space.geometry(), face_matching),
+                  space.geometry()) {}
 
 Integration::Matrix Integration::CellRule::mass() const {
   if (!reference) return {};
+  if (mapped) return mapped->mass;
   return volume_jacobian * reference->mass;
 }
 
 Integration::Matrix Integration::CellRule::inverse_mass() const {
   if (!reference) return {};
+  if (mapped) return mapped->inverse_mass;
   return reference->inverse_mass / volume_jacobian;
 }
 

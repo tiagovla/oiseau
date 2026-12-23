@@ -92,7 +92,7 @@ struct LinearDG<Dimension>::Impl {
        Policies input_policies)
       : owned_space(std::move(owned)),
         space(owned_space ? owned_space.get() : input_space),
-        integration(check_space_dimension(*space)),
+        integration(check_space_dimension(*space), input_policies.face_matching),
         equations(problem.equations()),
         materials(problem, integration),
         local(problem, integration, *space, materials),
@@ -129,6 +129,23 @@ struct LinearDG<Dimension>::Impl {
                                                              equation, cell.inverse_jacobian);
         for (std::size_t reference_axis = 0; reference_axis < Dimension; ++reference_axis) {
           packed.volume(equation, reference_axis, trial) = flux[reference_axis];
+        }
+      }
+    }
+  }
+
+  // Mapped cells already include inverse physical mass in their differentiation matrices.
+  void add_mapped_volume(const Integration::MappedVolume& volume, NodalValues values,
+                         std::size_t fields, std::span<double> derivative) const {
+    for (std::size_t trial = 0; trial < values.node_count; ++trial) {
+      for (std::size_t equation = 0; equation < fields; ++equation) {
+        const auto flux =
+            linear_flux.physical_flux_at_node(values.data + trial * fields, fields, equation);
+        for (std::size_t axis = 0; axis < Dimension; ++axis) {
+          for (std::size_t test = 0; test < values.node_count; ++test) {
+            derivative[test * fields + equation] -=
+                volume.derivative[axis](test, trial) * flux[axis];
+          }
         }
       }
     }
@@ -174,7 +191,7 @@ struct LinearDG<Dimension>::Impl {
 
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
   void add_face_derivative(const Integration::FaceRule& face,
-                           const typename LinearFlux::FaceFluxOperators& operators,
+                           std::span<const typename LinearFlux::FaceFluxOperators> fluxes,
                            NodalValues cell, NodalValues neighbor, std::span<double> derivative,
                            FaceScratch& scratch, const PackedCell& packed,
                            std::span<const std::size_t> columns) const {
@@ -184,7 +201,9 @@ struct LinearDG<Dimension>::Impl {
         policies.face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
     const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
     const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
+    const auto nodal_lift_scale = interior_nodal ? face.nodal_lift_scale() : 0.0;
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
+      const auto& operators = fluxes[fluxes.size() == 1 ? 0 : sample];
       const auto interior =
           interior_nodal
               ? nodal_trace(cell, interior_nodal->nodes[sample], fields)
@@ -196,7 +215,7 @@ struct LinearDG<Dimension>::Impl {
       if (interior_nodal) {
         const auto column = columns[interior_nodal->nodes[sample]];
         for (std::size_t equation = 0; equation < fields; ++equation) {
-          packed.face(equation, column) = face.lift_scale * scratch.correction[equation];
+          packed.face(equation, column) = nodal_lift_scale * scratch.correction[equation];
         }
         continue;
       }
@@ -210,13 +229,15 @@ struct LinearDG<Dimension>::Impl {
                       FaceScratch& scratch) const {
     const auto& group = group_operators[cell.group_index];
     const auto fields = scratch.interior_trace.size();
-    for (const auto [face_index, face] : std::views::enumerate(cell.faces)) {
+    auto fluxes = linear_flux.face_operators(cell_index);
+    for (const auto& face : cell.face_rules()) {
       const auto neighbor =
           face.is_boundary()
               ? values
               : StateLayout::nodal_values(state, integration.cell(face.neighbor_cell), fields);
-      add_face_derivative(face, linear_flux.face_operators(cell_index, face_index), values,
-                          neighbor, derivative, scratch, packed, group.face_columns(face_index));
+      add_face_derivative(face, fluxes.first(face.normal_count()), values, neighbor, derivative,
+                          scratch, packed, group.face_columns(face.local_face));
+      fluxes = fluxes.subspan(face.normal_count());
     }
   }
 
@@ -235,7 +256,11 @@ struct LinearDG<Dimension>::Impl {
       const auto derivative = StateLayout::cell_derivative(output, cell, fields);
       const auto packed = workspace.packed_cell(cell, group_cell_count);
 
-      pack_volume_flux(cell, values, fields, packed);
+      if (cell.mapped) {
+        add_mapped_volume(*cell.mapped, values, fields, derivative);
+      } else {
+        pack_volume_flux(cell, values, fields, packed);
+      }
       assemble_faces(cell_index, cell, state, values, derivative, packed, workspace.scratch);
 
       const bool group_complete = cell.group_cell_index + 1 == group_cell_count;
