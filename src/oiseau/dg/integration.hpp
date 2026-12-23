@@ -89,6 +89,12 @@ class Integration {
     Matrix lift;
   };
 
+  /** @brief Cell-specific volume operators for a variable Jacobian. */
+  struct MappedVolume {
+    Matrix mass, inverse_mass;
+    std::array<Matrix, 3> stiffness, derivative;
+  };
+
   /** @brief Integration data for one physical cell face. */
   struct FaceRule {
     /** @brief Outward unit normal, padded to three coordinates. */
