@@ -48,10 +48,11 @@ void mesh(py::module_& m) {
       py::arg("dim"), "Get entity vertices.");
   m.def("get_cell_type", &mesh::get_cell_type, py::rv_policy::reference);
 
-  py::class_<mesh::Mesh>(m, "Mesh").def(
+  py::class_<mesh::Mesh> mesh_class(m, "Mesh");
+  mesh_class.def(
       "__init__",
       [](mesh::Mesh* self, py::handle points, std::vector<std::vector<std::size_t>> cells,
-         const std::vector<CellKind>& kinds) {
+         const std::vector<CellKind>& kinds, std::vector<std::vector<std::size_t>> geometry_nodes) {
         auto array = py::module_::import_("numpy").attr("asarray")(
             points, py::arg("dtype") = "float64", py::arg("order") = "C");
         auto vertices = py::cast<py::ndarray<const double, py::c_contig>>(array);
@@ -63,10 +64,14 @@ void mesh(py::module_& m) {
         types.reserve(kinds.size());
         for (const auto kind : kinds) types.push_back(mesh::get_cell_type(kind));
         std::vector<double> coordinates(vertices.data(), vertices.data() + vertices.size());
-        new (self) mesh::Mesh(mesh::Topology(std::move(cells), std::move(types)),
-                              mesh::Geometry(std::move(coordinates), vertices.shape(1)));
+        new (self) mesh::Mesh(
+            mesh::Topology(std::move(cells), std::move(types)),
+            mesh::Geometry(std::move(coordinates), vertices.shape(1), std::move(geometry_nodes)));
       },
-      py::arg("points"), py::arg("cells"), py::arg("cell_kinds"));
+      py::arg("points"), py::arg("cells"), py::arg("cell_kinds"),
+      py::arg("geometry_nodes") = std::vector<std::vector<std::size_t>>{});
+  mesh_class.def("geometry_order", &mesh::Mesh::geometry_order, py::arg("cell_index"),
+                 "Return the geometry interpolation order for a mesh cell.");
 }
 
 }  // namespace oiseau::wrappers

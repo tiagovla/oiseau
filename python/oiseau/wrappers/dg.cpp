@@ -183,7 +183,7 @@ void dg(py::module_& m) {
       .def(
           "__init__",
           [](LinearDG2D* self, const Space& space, EquationSystem equations, double wave_speed,
-             BoundaryCallback boundary) {
+             BoundaryCallback boundary, bool match_nonconforming) {
             LinearDG2D::BoundaryState ghost_state;
             if (boundary) {
               ghost_state = [boundary = std::move(boundary)](std::span<const double> interior_trace,
@@ -199,11 +199,16 @@ void dg(py::module_& m) {
               };
             }
             new (self) LinearDG2D(
-                space, std::move(equations), [wave_speed](const auto&) { return wave_speed; },
-                std::move(ghost_state));
+                space, std::move(equations),
+                LinearDG2D::Policies{
+                    .flux = LinearDG2D::rusanov([wave_speed](const auto&) { return wave_speed; }),
+                    .boundary_state = std::move(ghost_state),
+                    .face_matching =
+                        match_nonconforming ? FaceMatching::Geometric : FaceMatching::VertexIds});
           },
           py::arg("space"), py::arg("equations"), py::arg("wave_speed"),
-          py::arg("boundary_state").none() = py::none(), py::keep_alive<1, 2>())
+          py::arg("boundary_state").none() = py::none(), py::arg("match_nonconforming") = false,
+          py::keep_alive<1, 2>())
       .def("initial_state", &LinearDG2D::initial_state, py::arg("field"), py::arg("value"));
 
   m.def(
