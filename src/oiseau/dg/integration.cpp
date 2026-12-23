@@ -207,10 +207,10 @@ void set_volume_rule(Integration::CellRule& cell,
                      const std::shared_ptr<const Integration::ReferenceRule>& reference,
                      const Geometry::CellGeometry& geometry) {
   cell.reference = reference;
-  cell.volume_jacobian = std::abs(geometry.determinant);
-  cell.inverse_jacobian = geometry.inverse_jacobian;
+  cell.volume_jacobian = std::abs(geometry.determinant());
+  cell.inverse_jacobian = geometry.inverse_jacobian();
 
-  const auto dimension = geometry.dimension;
+  const auto dimension = geometry.dimension();
   set_weak_derivative(cell.weak_derivative_x, cell, dimension, 0);
   if (dimension >= 2) set_weak_derivative(cell.weak_derivative_y, cell, dimension, 1);
   if (dimension == 3) set_weak_derivative(cell.weak_derivative_z, cell, dimension, 2);
@@ -324,7 +324,7 @@ class FaceRuleBuilder {
     for (std::size_t face_index = 0; face_index < local_faces.size(); ++face_index) {
       const auto& connection = face_connections[face_index];
       auto& face_rule = cell_rule.faces.emplace_back();
-      const auto& face_geometry = geometry.faces[face_index];
+      const auto& face_geometry = geometry.faces()[face_index];
       face_rule.outward_normal = face_geometry.outward_normal;
       face_rule.neighbor_cell = connection.neighbor_cell;
 
@@ -343,7 +343,7 @@ class FaceRuleBuilder {
         const auto permutation = face_permutation(connection.vertex_permutation, corners);
         // Use the lower-indexed cell's face ordering in 3D so both cells sample the same
         // points in the same order, even for nonsymmetric cubature.
-        if (geometry.dimension == 3 && connection.neighbor_cell < cell_index) {
+        if (geometry.dimension() == 3 && connection.neighbor_cell < cell_index) {
           interior_permutation = inverse_face_permutation(permutation, corners);
         } else {
           exterior_permutation = permutation;

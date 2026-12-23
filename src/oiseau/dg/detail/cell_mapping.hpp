@@ -6,7 +6,10 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
+#include <numeric>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -51,12 +54,26 @@ inline std::vector<std::size_t> reference_ordered_vertices(
   std::vector<std::size_t> vertices(mesh_vertices.begin(), mesh_vertices.end());
   const auto kind = cell_type->kind();
   if (kind == mesh::CellKind::Quadrilateral || kind == mesh::CellKind::Hexahedron) {
-    // Tensor-product reference nodes vary in the first coordinate first;
+    // Tensor-product reference nodes vary in the last coordinate first.
 
     std::swap(vertices[2], vertices[3]);
     if (kind == mesh::CellKind::Hexahedron) std::swap(vertices[6], vertices[7]);
   }
   return vertices;
+}
+
+/// Reference coordinates of the corners in mesh-local order.
+inline std::vector<std::array<double, 3>> reference_corners(mesh::CellType type) {
+  const auto element = nodal::get_ref_element(ref_type_for(type->kind()), 1);
+  const auto dimension = type->dimension();
+  std::vector<std::size_t> indices(element->number_of_nodes());
+  std::iota(indices.begin(), indices.end(), 0);
+  const auto permutation = reference_ordered_vertices(type, indices);
+  std::vector<std::array<double, 3>> points(indices.size());
+  for (std::size_t i = 0; i < indices.size(); ++i) {
+    std::copy_n(element->r().data() + i * dimension, dimension, points[permutation[i]].begin());
+  }
+  return points;
 }
 
 }  // namespace oiseau::dg::detail

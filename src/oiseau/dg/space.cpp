@@ -14,12 +14,6 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#include <xtensor-blas/xlinalg.hpp>
-#include <xtensor/containers/xadapt.hpp>
-#include <xtensor/containers/xbuffer_adaptor.hpp>
-#include <xtensor/core/xtensor_forward.hpp>
-#include <xtensor/views/xslice.hpp>
-#include <xtensor/views/xview.hpp>
 
 #include "oiseau/dg/detail/cell_mapping.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
@@ -39,21 +33,6 @@ struct ActiveCell {
   mesh::CellType type = nullptr;
   unsigned order = 0;
 };
-
-int validated_mesh_dimension(const mesh::Topology& topology, const mesh::Geometry& geometry) {
-  if (topology.cell_types().size() != topology.conn().size()) {
-    throw std::invalid_argument("Mesh cell types and connectivity counts must match");
-  }
-  if (geometry.dim() == 0 || geometry.x().size() % geometry.dim() != 0) {
-    throw std::invalid_argument("Mesh coordinate data is inconsistent with its dimension");
-  }
-
-  const auto dimension = topology.dimension();
-  if (dimension < 1 || dimension > 3) {
-    throw std::invalid_argument("Space supports meshes with dimensions 1 through 3");
-  }
-  return dimension;
-}
 
 std::vector<unsigned> uniform_orders(const mesh::Mesh& mesh, unsigned order) {
   const auto cell_types = mesh.topology().cell_types();
@@ -81,7 +60,6 @@ std::vector<ActiveCell> active_cells(std::span<const mesh::CellType> cell_types,
 
     const auto order = orders[order_index++];
     if (order == 0) throw std::invalid_argument("Polynomial orders must be greater than zero");
-    (void)detail::ref_type_for(type->kind());
     cells.push_back({.mesh_index = mesh_index, .type = type, .order = order});
   }
   return cells;
@@ -90,11 +68,10 @@ std::vector<ActiveCell> active_cells(std::span<const mesh::CellType> cell_types,
 }  // namespace
 
 Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
-    : m_mesh(mesh), m_orders(orders) {
+    : m_geometry(mesh), m_orders(orders) {
   const auto& topology = mesh.topology();
   const auto& geometry = mesh.geometry();
-  const auto dimension = validated_mesh_dimension(topology, geometry);
-  const auto connectivity = topology.conn();
+  const auto dimension = topology.dimension();
   const auto cells = active_cells(topology.cell_types(), orders, dimension);
 
   std::map<GroupKey, std::size_t> group_sizes;
@@ -117,31 +94,20 @@ Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
     m_element_groups.emplace_back(std::move(group));
   }
 
-  const std::array<std::size_t, 2> node_shape = {geometry.x().size() / geometry.dim(),
-                                                 geometry.dim()};
-  auto mesh_nodes =
-      xt::adapt(geometry.x().data(), geometry.x().size(), xt::no_ownership(), node_shape);
-
   for (const auto& cell : cells) {
     const auto kind = cell.type->kind();
-    auto vertices = detail::reference_ordered_vertices(cell.type, connectivity[cell.mesh_index]);
-    if (std::ranges::any_of(vertices,
-                            [&node_shape](const auto vertex) { return vertex >= node_shape[0]; })) {
-      throw std::out_of_range("Cell references a vertex outside the mesh geometry");
-    }
-
-    const auto ref_type = detail::ref_type_for(kind);
-    const auto interpolation_element = nodal::get_ref_element(ref_type, 1);
-    const auto element = nodal::get_ref_element(ref_type, cell.order);
-    const auto vertices_view = xt::view(mesh_nodes, xt::keep(vertices), xt::all());
-    const auto interpolation_matrix =
-        xt::linalg::dot(interpolation_element->vandermonde(element->r()),
-                        xt::linalg::inv(interpolation_element->v()));
-    const auto physical_nodes = xt::linalg::dot(interpolation_matrix, vertices_view);
-
     auto& group = m_element_groups[group_indices.at({kind, cell.order})];
-    const auto group_cell_index = group.cell_indices.size();
-    xt::view(group.nodes, group_cell_index, xt::all(), xt::all()) = physical_nodes;
+    const auto row = group.cell_indices.size();
+    const auto& mapping = m_geometry.cell(cell.mesh_index);
+    const auto element = nodal::get_ref_element(detail::ref_type_for(kind), cell.order);
+    for (std::size_t n = 0; n < element->number_of_nodes(); ++n) {
+      std::array<double, 3> reference{};
+      std::copy_n(element->r().data() + n * mapping.dimension(), mapping.dimension(),
+                  reference.begin());
+      const auto point = mapping.evaluate(reference).point;
+      for (std::size_t d = 0; d < geometry.dim(); ++d)
+        group.nodes(row, n, d) = d < mapping.dimension() ? point[d] : 0.0;
+    }
     group.cell_indices.push_back(cell.mesh_index);
   }
 }

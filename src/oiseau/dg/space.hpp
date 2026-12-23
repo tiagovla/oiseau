@@ -12,6 +12,7 @@
 #include <xtensor/containers/xarray.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
 
+#include "oiseau/dg/geometry.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/mesh.hpp"
 
@@ -66,7 +67,9 @@ class Space {
   Space& operator=(Space&& V) = delete;
 
   /** @brief Returns the source mesh. */
-  const mesh::Mesh& mesh() const { return m_mesh; }
+  const mesh::Mesh& mesh() const { return m_geometry.mesh(); }
+  /** @return The cell mappings used to place the solution nodes. */
+  const Geometry& geometry() const { return m_geometry; }
   /** @brief Returns all element groups. */
   std::span<const ElementGroup> element_groups() const;
   /**
@@ -80,7 +83,7 @@ class Space {
   std::span<const unsigned> orders() const;
 
  private:
-  const mesh::Mesh& m_mesh;
+  Geometry m_geometry;
   std::vector<ElementGroup> m_element_groups;
   const std::vector<unsigned> m_orders;
 };

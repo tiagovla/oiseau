@@ -388,7 +388,7 @@ TEST_P(DGIntegrationTest, face_rules_share_reference_data_and_apply_cell_scaling
           EXPECT_NEAR(face.physical_lift(q, i), lift, 1e-11);
         }
       }
-      EXPECT_NEAR(measure, geometry.cell(cell_index).faces[f].measure, 1e-12);
+      EXPECT_NEAR(measure, geometry.cell(cell_index).faces()[f].measure, 1e-12);
       if (face.is_boundary()) {
         EXPECT_EQ(face.exterior, nullptr);
         continue;
