@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <iostream>
 #include <span>
 
 #include "mesh.hpp"
@@ -63,6 +64,7 @@ int main() {
   Problem problem(maxwell);
   problem.material(vacuum);
   problem.material(mesh.region("glass"), glass);
+  std::cout << problem.describe() << '\n';
 
   const Solver simulation(space, problem, {.flux = interface_flux(eps, mu)});
 

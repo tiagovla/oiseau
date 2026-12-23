@@ -98,6 +98,7 @@ int main() {
                                               .sigma_max = 32.});
   problem.add(layer, pml);
   problem.add(glass & layer, physics::couple(pole, pml));
+  std::cout << problem.describe() << '\n';
   const double damped = reflected_peak(space, problem, ey, hz);
 
   std::cout << "Bare peak   " << bare << "\nUPML peak   " << damped << "\n";
