@@ -6,8 +6,10 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -15,9 +17,14 @@
 
 namespace oiseau::dg {
 
+class Geometry;
+
+/** @brief Selects vertex identity or geometry for matching DG faces. */
+enum class FaceMatching { VertexIds, Geometric };
+
 /**
  * @brief Stores face adjacency for the top-dimensional cells of a 1D, 2D, or 3D mesh.
- * @details Mesh topology supplies the neighbor indices. Interior faces also
+ * @details For exact matches, mesh topology supplies the neighbor indices. These faces also
  * store a vertex permutation so a numerical flux can align data from both
  * sides of the interface. Connections follow the cell type's local face order
  * and are indexed by the original mesh cell index.
@@ -27,27 +34,43 @@ class Connectivity {
   /** @brief Sentinel for missing neighbor cell and face indices. */
   static constexpr std::size_t no_neighbor = std::numeric_limits<std::size_t>::max();
 
-  /** @brief Connection from one local face to its neighbor. */
+  /** @brief Adjacency of one local face, including all its mortar patches. */
   struct FaceConnection {
-    /** @brief Mesh index of the neighboring cell, or @c no_neighbor on a boundary. */
-    std::size_t neighbor_cell = no_neighbor;
-    /** @brief Local face index on the neighboring cell, or @c no_neighbor on a boundary. */
-    std::size_t neighbor_face = no_neighbor;
     /**
-     * @brief Maps local face vertex positions to positions on the neighboring face.
-     * @details @c vertex_permutation[i] gives the position of this face's vertex
-     * @c i in the neighbor's face ordering. A boundary face has an empty permutation.
+     * @brief One shared integration domain with paired vertices in canonical face coordinates.
+     * @details Use the first component on an edge. The second component is zero.
+     * A triangle has reference corners (-1,-1), (1,-1), (-1,1). A square spans [-1,1]^2.
      */
-    std::vector<std::size_t> vertex_permutation;
+    struct Mortar {
+      std::size_t neighbor_cell = no_neighbor;
+      std::size_t neighbor_face = no_neighbor;
+      std::vector<std::array<double, 2>> interior;
+      std::vector<std::array<double, 2>> exterior;
+    };
 
-    /** @return True if this face has no neighboring cell. */
-    bool is_boundary() const { return neighbor_cell == no_neighbor; }
+    /** @brief A whole face shared by vertex identity. */
+    struct ExactMatch {
+      std::size_t neighbor_cell = no_neighbor;
+      std::size_t neighbor_face = no_neighbor;
+      /** @brief Position of each local face vertex in the neighbor's face ordering. */
+      std::vector<std::size_t> vertex_permutation;
+    };
+
+    /** @brief Present only for vertex matches. Geometric matches use mortars, even for one patch.
+     */
+    std::optional<ExactMatch> exact;
+    /** @brief Geometric matches in place of a vertex permutation. Empty for exact matches. */
+    std::vector<Mortar> mortars;
+
+    /** @return True if this face has no neighboring cell or mortar. */
+    bool is_boundary() const { return !exact && mortars.empty(); }
   };
 
   /**
    * @brief Calculates mesh adjacency and builds DG face connections.
    * @details Refreshes derived adjacency through
    * @c Topology::calculate_connectivity(). Rebuild after changing the mesh topology.
+   * @param matching Geometric matching also couples unmatched edges and surfaces by position.
    * @param mesh Source mesh. It must outlive this object.
    * @throws std::invalid_argument If the mesh dimension is outside 1 through 3 or its connectivity
    * is invalid.
@@ -55,8 +78,10 @@ class Connectivity {
    * @throws std::runtime_error If the topology's adjacency counts differ from the cell's face
    * count.
    */
-  explicit Connectivity(const mesh::Mesh& mesh);
-  Connectivity(const mesh::Mesh&&) = delete;
+  explicit Connectivity(const mesh::Mesh& mesh, FaceMatching matching = FaceMatching::VertexIds);
+  Connectivity(const mesh::Mesh&&, FaceMatching = FaceMatching::VertexIds) = delete;
+  /// Reuse the existing cell mappings during geometric matching.
+  Connectivity(const Geometry& geometry, FaceMatching matching);
 
   /** @return The borrowed source mesh. Keep it alive and rebuild after topology edits. */
   const mesh::Mesh& mesh() const { return m_mesh; }
@@ -70,6 +95,8 @@ class Connectivity {
   std::span<const FaceConnection> faces(std::size_t mesh_cell_index) const;
 
  private:
+  Connectivity(const mesh::Mesh& mesh, FaceMatching matching, const Geometry* geometry);
+  void match_geometric_faces(const Geometry& geometry);
   const mesh::Mesh& m_mesh;
   std::vector<std::vector<FaceConnection>> m_faces;
 };

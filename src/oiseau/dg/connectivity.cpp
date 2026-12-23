@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "oiseau/dg/geometry.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/mesh.hpp"
 #include "oiseau/mesh/topology.hpp"
@@ -74,11 +75,21 @@ std::vector<std::size_t> vertex_permutation(const std::vector<std::size_t>& loca
 
 }  // namespace
 
-Connectivity::Connectivity(const mesh::Mesh& mesh) : m_mesh(mesh) {
+Connectivity::Connectivity(const mesh::Mesh& mesh, FaceMatching matching)
+    : Connectivity(mesh, matching, nullptr) {}
+
+Connectivity::Connectivity(const Geometry& geometry, FaceMatching matching)
+    : Connectivity(geometry.mesh(), matching, &geometry) {}
+
+Connectivity::Connectivity(const mesh::Mesh& mesh, FaceMatching matching, const Geometry* geometry)
+    : m_mesh(mesh) {
   const auto& topology = mesh.topology();
   const auto dimension = topology.dimension();
   if (dimension < 1 || dimension > 3) {
     throw std::invalid_argument("Connectivity supports meshes with dimensions 1 through 3");
+  }
+  if (matching != FaceMatching::VertexIds && matching != FaceMatching::Geometric) {
+    throw std::invalid_argument("Connectivity received an unknown face matching mode");
   }
   LOG_DEBUG("Building DG face connectivity for a {}D mesh with {} cells", dimension,
             topology.n_cells());
@@ -114,11 +125,15 @@ Connectivity::Connectivity(const mesh::Mesh& mesh) : m_mesh(mesh) {
       const auto neighbor_vertices =
           face_vertices(*neighbor_type, connectivity[neighbor_cell], neighbor_face);
 
-      auto& connection = m_faces[cell_index][face_index];
-      connection.neighbor_cell = neighbor_cell;
-      connection.neighbor_face = neighbor_face;
-      connection.vertex_permutation = vertex_permutation(local_vertices, neighbor_vertices);
+      m_faces[cell_index][face_index].exact = FaceConnection::ExactMatch{
+          neighbor_cell, neighbor_face, vertex_permutation(local_vertices, neighbor_vertices)};
     }
+  }
+  if (matching == FaceMatching::Geometric && dimension > 1) {
+    if (geometry)
+      match_geometric_faces(*geometry);
+    else
+      match_geometric_faces(Geometry(mesh));
   }
 }
 

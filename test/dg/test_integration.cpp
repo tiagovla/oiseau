@@ -395,8 +395,9 @@ TEST_P(DGIntegrationTest, face_rules_share_reference_data_and_apply_cell_scaling
       }
       EXPECT_EQ(face.exterior->quadrature, quadrature);
       const auto& connection = connectivity.faces(cell_index)[f];
-      const auto& opposite = integration.cell(face.neighbor_cell).faces[connection.neighbor_face];
-      if (connection.vertex_permutation[0] == 0) {
+      const auto& opposite =
+          integration.cell(face.neighbor_cell).faces[connection.exact.value().neighbor_face];
+      if (connection.exact.value().vertex_permutation[0] == 0) {
         forward = true;
         EXPECT_EQ(face.exterior, opposite.interior);
       } else {
@@ -465,9 +466,9 @@ TEST(DGIntegrationDimensionTest, rotated_tetrahedral_interface_shares_both_orien
 
   constexpr std::size_t shared_face = 3;
   const auto& connection = connectivity.faces(0)[shared_face];
-  ASSERT_EQ(connection.neighbor_cell, 1);
-  ASSERT_EQ(connection.neighbor_face, shared_face);
-  EXPECT_EQ(connection.vertex_permutation, (std::vector<std::size_t>{1, 2, 0}));
+  ASSERT_EQ(connection.exact.value().neighbor_cell, 1);
+  ASSERT_EQ(connection.exact.value().neighbor_face, shared_face);
+  EXPECT_EQ(connection.exact.value().vertex_permutation, (std::vector<std::size_t>{1, 2, 0}));
 
   const auto& cell = integration.cell(0);
   const auto& first = cell.faces[shared_face];

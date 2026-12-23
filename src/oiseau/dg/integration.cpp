@@ -326,24 +326,24 @@ class FaceRuleBuilder {
       auto& face_rule = cell_rule.faces.emplace_back();
       const auto& face_geometry = geometry.faces()[face_index];
       face_rule.outward_normal = face_geometry.outward_normal;
-      face_rule.neighbor_cell = connection.neighbor_cell;
+      if (connection.exact) face_rule.neighbor_cell = connection.exact->neighbor_cell;
 
       const auto corners = local_faces[face_index].size();
       auto neighbor_group = group_index;
       auto quadrature_order = m_groups[group_index].order;
       auto interior_permutation = identity_permutation;
       auto exterior_permutation = identity_permutation;
-      if (!connection.is_boundary()) {
-        const auto& neighbor = cells.at(connection.neighbor_cell);
+      if (connection.exact) {
+        const auto& neighbor = cells.at(connection.exact->neighbor_cell);
         if (!neighbor.has_group()) {
           throw std::invalid_argument("Integration neighbor cell is absent from Space");
         }
         neighbor_group = neighbor.group_index;
         quadrature_order = std::max(quadrature_order, m_groups[neighbor_group].order);
-        const auto permutation = face_permutation(connection.vertex_permutation, corners);
+        const auto permutation = face_permutation(connection.exact->vertex_permutation, corners);
         // Use the lower-indexed cell's face ordering in 3D so both cells sample the same
         // points in the same order, even for nonsymmetric cubature.
-        if (geometry.dimension() == 3 && connection.neighbor_cell < cell_index) {
+        if (geometry.dimension() == 3 && connection.exact->neighbor_cell < cell_index) {
           interior_permutation = inverse_face_permutation(permutation, corners);
         } else {
           exterior_permutation = permutation;
@@ -353,14 +353,16 @@ class FaceRuleBuilder {
           face_reference(group_index, face_index, quadrature_order, interior_permutation);
       face_rule.weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
       face_rule.lift_scale = face_rule.weight_scale / cell_rule.volume_jacobian;
-      if (!connection.is_boundary()) {
-        face_rule.exterior = face_reference(neighbor_group, connection.neighbor_face,
+      if (connection.exact) {
+        face_rule.exterior = face_reference(neighbor_group, connection.exact->neighbor_face,
                                             quadrature_order, exterior_permutation);
       }
       // Space groups are keyed by cell type and polynomial order.
       if (group_index != neighbor_group) continue;
-      set_nodal_face_rules(face_rule, group_index, face_index, connection.neighbor_face,
-                           interior_permutation, exterior_permutation);
+      set_nodal_face_rules(
+          face_rule, group_index, face_index,
+          connection.exact ? connection.exact->neighbor_face : Connectivity::no_neighbor,
+          interior_permutation, exterior_permutation);
     }
   }
 
