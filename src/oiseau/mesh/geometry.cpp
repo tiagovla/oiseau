@@ -6,8 +6,10 @@
 
 #include "oiseau/mesh/geometry.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -20,7 +22,14 @@ Geometry::~Geometry() = default;
 std::span<double> Geometry::x() { return m_x; };
 std::span<const double> Geometry::x() const { return m_x; };
 std::span<double> Geometry::x_at(std::size_t pos) { return {&m_x[pos * m_dim], m_dim}; };
-Geometry::Geometry(std::vector<double>&& x, unsigned dim) : m_x(std::move(x)), m_dim(dim) {};
+Geometry::Geometry(std::vector<double>&& x, unsigned dim,
+                   std::vector<std::vector<std::size_t>> cell_nodes)
+    : m_x(std::move(x)), m_dim(dim), m_cell_nodes(std::move(cell_nodes)) {
+  const auto count = dim == 0 ? 0 : m_x.size() / dim;
+  if (std::ranges::any_of(m_cell_nodes | std::views::join,
+                          [count](auto node) { return node >= count; }))
+    throw std::out_of_range("Invalid geometry node index");
+}
 
 Geometry::Geometry(std::initializer_list<std::initializer_list<double>> points) {
   const auto dimension = points.size() == 0 ? 0 : points.begin()->size();

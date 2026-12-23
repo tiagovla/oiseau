@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <map>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "oiseau/mesh/geometry.hpp"
@@ -19,21 +18,17 @@
 namespace oiseau::mesh {
 class Mesh {
  public:
-  Mesh() : _topology(), _geometry() {}
-  Mesh(Topology& topology, Geometry& geometry) : _topology(topology), _geometry(geometry) {}
-  Mesh(Topology&& topology, Geometry&& geometry)
-      : _topology(std::move(topology)), _geometry(std::move(geometry)) {}
-
-  Mesh(Mesh&&) = default;
-  Mesh(const Mesh&) = default;
-  Mesh& operator=(Mesh&&) = default;
-  Mesh& operator=(const Mesh&) = default;
-  ~Mesh() = default;
+  Mesh() = default;
+  /** @brief Own the mesh data and check any higher-order node rows against the topology. */
+  Mesh(Topology topology, Geometry geometry);
 
   Topology& topology();
   const Topology& topology() const;
   Geometry& geometry();
   const Geometry& geometry() const;
+
+  /** @brief Infer and validate a cell's geometry interpolation order. */
+  unsigned geometry_order(std::size_t cell_index) const;
 
   // Merge top-dimensional cell indices into a named region, assigning a tag on first use.
   void add_region(std::string name, std::vector<std::size_t> cells);

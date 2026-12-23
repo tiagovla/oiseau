@@ -14,7 +14,11 @@ namespace oiseau::mesh {
 class Geometry {
  public:
   Geometry();
-  Geometry(std::vector<double>&& x, unsigned dim);
+  /// Optional geometry connectivity in equispaced local x-fastest order, then y and z.
+  /// Empty rows use the cell corners from Topology. Include rows for boundary tags.
+  Geometry(std::vector<double>&& x, unsigned dim,
+           std::vector<std::vector<std::size_t>> cell_nodes = {});
+  std::span<const std::vector<std::size_t>> cell_nodes() const { return m_cell_nodes; }
   explicit Geometry(std::initializer_list<std::initializer_list<double>> points);
   Geometry(Geometry&&) = default;
   Geometry(const Geometry&) = default;
@@ -30,5 +34,6 @@ class Geometry {
  private:
   std::vector<double> m_x;
   unsigned m_dim = 3;
+  std::vector<std::vector<std::size_t>> m_cell_nodes;
 };
 }  // namespace oiseau::mesh
