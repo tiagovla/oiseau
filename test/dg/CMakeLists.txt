@@ -16,5 +16,6 @@ add_test(oiseau_test_dg_integration test_integration.cpp)
 add_test(oiseau_test_dg_mapped_volume test_mapped_volume.cpp)
 add_test(oiseau_test_dg_space test_space.cpp)
 add_test(oiseau_test_dg_linear_dg test_linear_dg.cpp)
+add_test(oiseau_test_dg_plane_wave test_plane_wave.cpp)
 
 add_subdirectory(nodal)
