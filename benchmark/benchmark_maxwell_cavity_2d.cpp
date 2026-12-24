@@ -8,7 +8,9 @@
 #include <benchmark/state.h>
 #include <benchmark/utils.h>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <span>
 #include <utility>
@@ -27,6 +29,7 @@
 
 namespace {
 using namespace oiseau;
+using dg::solver::FaceIntegration;
 
 mesh::Mesh make_mesh(std::size_t divisions) {
   std::vector<double> coordinates;
@@ -70,6 +73,38 @@ void tm_upwind_flux(const dg::solver::LinearDG2D::FaceSample& face, std::span<do
   flux[Hy] = face.average_flux(Hy) + 0.5 * nx * jump_ht;
 }
 
+auto make_cavity(const dg::Space& space, FaceIntegration mode) {
+  const dg::Field ez{"Ez"}, hx{"Hx"}, hy{"Hy"};
+  const dg::EquationSystem equations(
+      {ez, hx, hy},
+      {dg::dt(ez) == dg::dx(hy) - dg::dy(hx), dg::dt(hx) == -dg::dy(ez), dg::dt(hy) == dg::dx(ez)});
+  using Solver = dg::solver::LinearDG2D;
+  Solver solver(space, equations,
+                Solver::Policies{
+                    .flux = tm_upwind_flux, .boundary_state = pec_wall, .face_integration = mode});
+  auto initial = solver.initial_state(ez, [](double x, double y) {
+    return std::sin(std::numbers::pi * x / 2.0) * std::sin(std::numbers::pi * y);
+  });
+  return std::pair{std::move(solver), std::move(initial)};
+}
+
+void BM_MaxwellCavityRhs(benchmark::State& state, FaceIntegration mode) {
+  const auto divisions = static_cast<std::size_t>(state.range(0));
+  auto grid = make_mesh(divisions);
+  const dg::Space space(grid, 2);
+  const auto [solver, initial] = make_cavity(space, mode);
+  auto output = solver.zero_state();
+  auto workspace = solver.make_workspace();
+  solver.rhs(initial, output, workspace);  // Allocate the group buffers before timing.
+
+  for (auto _ : state) {
+    solver.rhs(initial, output, workspace);
+    benchmark::DoNotOptimize(output.groups.front().data());
+    benchmark::ClobberMemory();
+  }
+  state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(divisions * divisions));
+}
+
 void BM_MaxwellCavity2D(benchmark::State& state) {
   constexpr unsigned order = 2;
   constexpr std::size_t steps_per_half_period = 256;
@@ -79,17 +114,7 @@ void BM_MaxwellCavity2D(benchmark::State& state) {
   const auto divisions = static_cast<std::size_t>(state.range(0));
   auto grid = make_mesh(divisions);
   const dg::Space space(grid, order);
-
-  const dg::Field ez{"Ez"}, hx{"Hx"}, hy{"Hy"};
-  const dg::EquationSystem equations(
-      {ez, hx, hy},
-      {dg::dt(ez) == dg::dx(hy) - dg::dy(hx), dg::dt(hx) == -dg::dy(ez), dg::dt(hy) == dg::dx(ez)});
-  using Solver = dg::solver::LinearDG2D;
-  const Solver solver(space, equations,
-                      Solver::Policies{.flux = tm_upwind_flux, .boundary_state = pec_wall});
-  const auto initial = solver.initial_state(ez, [](double x, double y) {
-    return std::sin(std::numbers::pi * x / 2.0) * std::sin(std::numbers::pi * y);
-  });
+  const auto [solver, initial] = make_cavity(space, FaceIntegration::Quadrature);
   const auto time_step = period / static_cast<double>(2 * steps_per_half_period);
   time::RK4 rk4;
 
@@ -106,4 +131,12 @@ void BM_MaxwellCavity2D(benchmark::State& state) {
 }
 
 BENCHMARK(BM_MaxwellCavity2D)->Arg(8)->Arg(32)->Unit(benchmark::kSecond);
+BENCHMARK_CAPTURE(BM_MaxwellCavityRhs, Nodal, FaceIntegration::Nodal)
+    ->Arg(8)
+    ->Arg(32)
+    ->Unit(benchmark::kMicrosecond);
+BENCHMARK_CAPTURE(BM_MaxwellCavityRhs, Quadrature, FaceIntegration::Quadrature)
+    ->Arg(8)
+    ->Arg(32)
+    ->Unit(benchmark::kMicrosecond);
 }  // namespace
