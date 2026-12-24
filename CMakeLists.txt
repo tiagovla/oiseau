@@ -116,7 +116,7 @@ set_property(
         COMPILE_DEFINITIONS
             OISEAU_DEFAULT_LOG_LEVEL=SPDLOG_LEVEL_${OISEAU_LOG_LEVEL}
 )
-target_link_libraries(oiseau PRIVATE oiseau_deps PUBLIC spdlog::spdlog)
+target_link_libraries(oiseau PRIVATE oiseau_deps PUBLIC xtensor spdlog::spdlog)
 target_include_directories(
     oiseau
     PUBLIC
@@ -142,7 +142,7 @@ if(TARGET openblas_static AND NOT OISEAU_BUILD_SHARED)
     install(TARGETS openblas_static ARCHIVE DESTINATION lib)
 endif()
 
-install(FILES include/oiseau.hpp DESTINATION include)
+install(DIRECTORY include/ DESTINATION include FILES_MATCHING PATTERN "*.hpp")
 install(
     DIRECTORY ${OISEAU_PUBLIC_INCLUDE_DIR}/
     DESTINATION include
