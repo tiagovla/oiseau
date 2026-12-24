@@ -110,3 +110,19 @@ def test_gaussian_waveforms():
     signal = modulated_gaussian(frequency=1.0, center=2.0, width=0.5)
     assert envelope(2.0) == pytest.approx(1.0)
     assert signal(2.5) == pytest.approx(-envelope(2.5))
+
+
+def test_conjugate_pair_reproduces_lossless_oscillation():
+    from oiseau.dg import Problem, conjugate_pair
+
+    mesh = Mesh([(0, 0), (1, 0), (0, 1)], [[0, 1, 2]], [CellKind.Triangle])
+    space = Space(mesh, order=1)
+    e = Field("E")
+    problem = Problem(EquationSystem([e], [dt(e) == 0.0 * dx(e)]))
+    problem.add([0], conjugate_pair(e, pole=-1j, residue=3j, scale=0.5))
+    solver = LinearDG2D(space, problem, wave_speed=1.0)
+    state = solver.initial_state(e, lambda x, y: 1.0)
+
+    # E + P = 1 and P'' + P = 3E give E(t) = 1/4 + 3/4 cos(2t).
+    result = run_rk4(solver, state, initial_time=0.0, time_step=np.pi / 200, steps=100)
+    np.testing.assert_allclose(result.groups[0], -0.5, rtol=0, atol=1e-8)

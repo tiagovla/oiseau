@@ -8,6 +8,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/operators.h>
 #include <nanobind/stl/array.h>
+#include <nanobind/stl/complex.h>
 #include <nanobind/stl/function.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/shared_ptr.h>
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <complex>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -36,6 +38,7 @@
 #include "oiseau/dg/nodal/ref_quadrilateral.hpp"
 #include "oiseau/dg/nodal/ref_tetrahedron.hpp"
 #include "oiseau/dg/nodal/ref_triangle.hpp"
+#include "oiseau/dg/physics/dispersion.hpp"
 #include "oiseau/dg/physics/plane_wave.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
@@ -191,6 +194,15 @@ void dg(py::module_& m) {
         return physics::modulated_gaussian({frequency, center, width});
       },
       py::kw_only(), py::arg("frequency"), py::arg("center"), py::arg("width"));
+  py::class_<physics::Pole>(m, "Pole");
+  m.def(
+      "conjugate_pair",
+      [](const Field& field, std::complex<double> pole, std::complex<double> residue,
+         double scale) {
+        return physics::conjugate_pair(field, {.pole = pole, .residue = residue, .scale = scale});
+      },
+      py::arg("field"), py::kw_only(), py::arg("pole"), py::arg("residue"), py::arg("scale") = 1.0,
+      "Create a conjugate pole pair; scale=1 uses normalized units.");
   m.def(
       "plane_wave_tm",
       [](Field electric, Pair magnetic, Point direction, Waveform waveform, Point origin,
@@ -229,7 +241,13 @@ void dg(py::module_& m) {
           [](Problem& problem, std::vector<std::size_t> cells, TFSF source) {
             problem.add(mesh::Region(0, "", std::move(cells)), std::move(source));
           },
-          py::arg("cells"), py::arg("source"), "Mark total-field cells by mesh index.");
+          py::arg("cells"), py::arg("source"), "Mark total-field cells by mesh index.")
+      .def(
+          "add",
+          [](Problem& problem, std::vector<std::size_t> cells, physics::Pole model) {
+            problem.add(mesh::Region(0, "", std::move(cells)), std::move(model));
+          },
+          py::arg("cells"), py::arg("model"), "Attach a pole model to mesh cells.");
 
   py::class_<Space>(m, "Space")
       .def(py::init<const mesh::Mesh&, unsigned>(), py::arg("mesh"), py::arg("order"),
