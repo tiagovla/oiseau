@@ -13,6 +13,8 @@
 #include <ranges>
 #include <stdexcept>
 
+#include "oiseau/dg/solver/face_sampling.hpp"
+
 namespace oiseau::dg::solver::detail {
 namespace {
 
@@ -23,18 +25,19 @@ std::vector<double> sample_points(const Space& space, std::size_t index,
                                   const Integration::FaceRule& face, bool nodal) {
   const auto& mapping = space.geometry().cell(index);
   const auto dim = mapping.dimension();
-  if (nodal && face.interior_nodal) {
+  const FaceSampling sampling(face, nodal);
+  if (sampling.interior_nodal) {
     const auto& nodes = space.element_groups()[cell.group_index].nodes;
     std::vector<double> points;
-    points.reserve(face.interior_nodal->nodes.size() * dim);
-    for (const auto node : face.interior_nodal->nodes) {
+    points.reserve(sampling.count() * dim);
+    for (const auto node : sampling.interior_nodal->nodes) {
       const auto* start = &nodes(cell.group_cell_index, node, 0);
       points.insert(points.end(), start, start + dim);
     }
     return points;
   }
-  std::vector<double> points(face.point_count() * dim);
-  for (std::size_t q = 0; q < face.point_count(); ++q) {
+  std::vector<double> points(sampling.count() * dim);
+  for (std::size_t q = 0; q < sampling.count(); ++q) {
     std::array<double, 3> reference{};
     std::copy_n(face.interior->points.data() + q * dim, dim, reference.begin());
     const auto physical = mapping.evaluate(reference).point;
