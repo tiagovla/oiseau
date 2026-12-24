@@ -6,15 +6,18 @@
 
 #pragma once
 
+#include <complex>
+
 #include "oiseau/dg/ade.hpp"
 #include "oiseau/dg/field.hpp"
 
 /**
- * @brief Electric dispersion models for a single field component.
- * @details Attach each pole once per dispersive electric component. For isotropic
+ * @brief Electric and magnetic dispersion models for a single field component.
+ * @details Attach each electric pole once per dispersive electric component. For isotropic
  * media, use Ez in 2D TM, Ex and Ey in 2D TE, and Ex, Ey and Ez in 3D.
- * Each call creates fresh auxiliary fields. Magnetic components receive no direct
- * contribution. Use epsilon0 = 1 for normalized units.
+ * The conjugate-pair factory also accepts magnetic components. Each call creates
+ * fresh auxiliary fields. For normalized units set epsilon0 = 1 in Lorentz, Debye
+ * and Drude models. Conjugate pairs default to normalized units.
  * Phasors use @f$e^{j\omega t}@f$ with @f$j^2=-1@f$. Time differentiation
  * corresponds to @f$j\omega@f$, and Fourier analysis uses @f$e^{-j\omega t}@f$.
  *
@@ -60,6 +63,13 @@ struct DrudeParameters {
   double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
 };
 
+/** @brief Parameters of one complex-conjugate dispersion pole pair. */
+struct ConjugatePairParameters {
+  std::complex<double> pole{};     ///< Complex pole a with nonpositive real part.
+  std::complex<double> residue{};  ///< Complex residue c of the first pole.
+  double scale = 1.;               ///< Use epsilon0 or mu0 for a relative fit in SI units.
+};
+
 /**
  * @brief Create a Lorentz pole with polarization P and current J.
  * @details @f$\dot P=J,\quad \dot J=\epsilon_0\Delta\epsilon\omega_0^2 E-2\delta J-\omega_0^2P@f$.
@@ -90,5 +100,19 @@ struct DrudeParameters {
  * @throws std::invalid_argument For invalid coefficients.
  */
 [[nodiscard]] Pole drude(const Field& electric, const DrudeParameters& parameters);
+
+/**
+ * @brief Create a complex-conjugate pole pair for an electric or magnetic field.
+ * @details Supply one pole a and residue c. The response is
+ * @f$\mathrm{scale}\,[c/(s-a)+\bar c/(s-\bar a)]@f$ with @f$s=j\omega@f$.
+ * For a single real pole, pass half the desired real residue.
+ * Two real fields store @f$P=2\Re(q)@f$ and @f$Q=2\Im(q)@f$ where
+ * @f$\dot q=a q+\mathrm{scale}\,c F@f$. The field equation receives @f$-\dot P@f$.
+ * @param field Electric or magnetic field component receiving the response.
+ * @param parameters Finite pole and residue, nonpositive pole real part, and positive scale.
+ * @return An independent model for Problem::add with response @c P.
+ * @throws std::invalid_argument For invalid parameters or an overflowing scaled residue.
+ */
+[[nodiscard]] Pole conjugate_pair(const Field& field, const ConjugatePairParameters& parameters);
 
 }  // namespace oiseau::dg::physics
