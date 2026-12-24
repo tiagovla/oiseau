@@ -16,7 +16,7 @@
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/material.hpp"
-#include "oiseau/dg/solver/detail/material_map.hpp"
+#include "oiseau/dg/solver/material_map.hpp"
 #include "oiseau/utils/logging.hpp"
 
 namespace oiseau::dg::solver::detail {

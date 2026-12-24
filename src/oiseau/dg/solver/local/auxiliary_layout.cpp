@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "oiseau/dg/solver/detail/auxiliary_layout.hpp"
+#include "oiseau/dg/solver/local/auxiliary_layout.hpp"
 
 #include <algorithm>
 #include <stdexcept>

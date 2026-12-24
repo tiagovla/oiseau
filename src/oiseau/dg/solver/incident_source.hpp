@@ -13,7 +13,7 @@
 
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/problem.hpp"
-#include "oiseau/dg/solver/detail/material_map.hpp"
+#include "oiseau/dg/solver/material_map.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/dg/tfsf.hpp"
 

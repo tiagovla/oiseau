@@ -12,9 +12,9 @@
 
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/problem.hpp"
-#include "oiseau/dg/solver/detail/auxiliary_layout.hpp"
-#include "oiseau/dg/solver/detail/local_compiler.hpp"
-#include "oiseau/dg/solver/detail/material_map.hpp"
+#include "oiseau/dg/solver/local/auxiliary_layout.hpp"
+#include "oiseau/dg/solver/local/local_compiler.hpp"
+#include "oiseau/dg/solver/material_map.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"
 

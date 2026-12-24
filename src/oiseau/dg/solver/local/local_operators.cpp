@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "oiseau/dg/solver/detail/local_operators.hpp"
+#include "oiseau/dg/solver/local/local_operators.hpp"
 
 #include <algorithm>
 #include <utility>

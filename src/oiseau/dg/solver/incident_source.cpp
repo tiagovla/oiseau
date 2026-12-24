@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "oiseau/dg/solver/detail/incident_source.hpp"
+#include "oiseau/dg/solver/incident_source.hpp"
 
 #include <algorithm>
 #include <array>
