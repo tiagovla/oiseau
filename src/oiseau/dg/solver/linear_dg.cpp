@@ -22,6 +22,7 @@
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/solver/face_sampling.hpp"
 #include "oiseau/dg/solver/group_operators.hpp"
 #include "oiseau/dg/solver/incident_source.hpp"
 #include "oiseau/dg/solver/linear_flux.hpp"
@@ -33,6 +34,7 @@
 #include "oiseau/mesh/topology.hpp"
 
 namespace oiseau::dg::solver {
+using detail::FaceSampling;
 using detail::FaceScratch;
 using detail::NodalValues;
 using detail::PackedCell;
@@ -195,47 +197,68 @@ struct LinearDG<Dimension>::Impl {
     return trace;
   }
 
+  struct FaceTraces {
+    std::span<const double> interior;
+    std::span<const double> exterior;
+  };
+
+  FaceTraces sample_traces(const FaceSampling& sampling, std::size_t sample, const Normal& normal,
+                           NodalValues cell, NodalValues neighbor, FaceScratch& scratch) const {
+    const auto* nodal = sampling.interior_nodal;
+    const auto interior =
+        nodal ? nodal_trace(cell, nodal->nodes[sample], scratch.interior_trace.size())
+              : interpolate_trace(scratch.interior_trace, sampling.face.interior->trace, sample,
+                                  cell);
+    const auto exterior = sample_exterior_trace(sampling.face, sampling.exterior_nodal, neighbor,
+                                                sample, interior, normal, scratch.exterior_trace);
+    return {interior, exterior};
+  }
+
+  void apply_incident_field(const detail::IncidentSource::Patch& patch, std::size_t sample,
+                            double time, FaceTraces& traces, FaceScratch& scratch) const {
+    // A nodal gather aliases the neighbor's state. Quadrature already uses scratch.
+    if (traces.exterior.data() != scratch.exterior_trace.data()) {
+      std::ranges::copy(traces.exterior, scratch.exterior_trace.begin());
+      traces.exterior = scratch.exterior_trace;
+    }
+    // The flux operator fills exterior_normal_flux after both traces are ready.
+    incident->correct(patch, sample, time, scratch.exterior_trace, scratch.exterior_normal_flux);
+  }
+
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
+  static void accumulate_face_correction(const FaceSampling& sampling, std::size_t sample,
+                                         std::span<const double> correction,
+                                         double nodal_lift_scale, const PackedCell& packed,
+                                         std::span<const std::size_t> columns,
+                                         std::span<double> derivative) {
+    if (!sampling.interior_nodal) {
+      GroupOperators::apply_quadrature_lift(sampling.face, sample, correction, packed.node_count,
+                                            derivative);
+      return;
+    }
+    const auto column = columns[sampling.interior_nodal->nodes[sample]];
+    for (std::size_t equation = 0; equation < correction.size(); ++equation) {
+      packed.face(equation, column) = nodal_lift_scale * correction[equation];
+    }
+  }
+
   void add_face_derivative(double time, const Integration::FaceRule& face,
                            std::span<const typename LinearFlux::FaceFluxOperators> fluxes,
                            NodalValues cell, NodalValues neighbor, std::span<double> derivative,
                            FaceScratch& scratch, const PackedCell& packed,
                            std::span<const std::size_t> columns) const {
-    const auto fields = scratch.interior_trace.size();
-    const auto node_count = cell.node_count;
-    const auto* interior_nodal =
-        policies.face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
-    const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
-    const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
+    const FaceSampling sampling(face, policies.face_integration == FaceIntegration::Nodal);
+    const auto sample_count = sampling.count();
     const auto* patch = incident ? incident->find_patch(face) : nullptr;
-    const auto nodal_lift_scale = interior_nodal ? face.nodal_lift_scale() : 0.0;
+    const auto nodal_lift_scale = sampling.interior_nodal ? face.nodal_lift_scale() : 0.0;
+
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
       const auto& operators = fluxes[fluxes.size() == 1 ? 0 : sample];
-      const auto interior =
-          interior_nodal
-              ? nodal_trace(cell, interior_nodal->nodes[sample], fields)
-              : interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
-      auto exterior = sample_exterior_trace(face, exterior_nodal, neighbor, sample, interior,
-                                            operators.normal, scratch.exterior_trace);
-
-      if (patch) {
-        // A nodal gather aliases the neighbor's state. Quadrature already uses scratch.
-        if (exterior_nodal) std::ranges::copy(exterior, scratch.exterior_trace.begin());
-        // The flux operator fills exterior_normal_flux after both traces are ready.
-        incident->correct(*patch, sample, time, scratch.exterior_trace,
-                          scratch.exterior_normal_flux);
-        exterior = scratch.exterior_trace;
-      }
-      linear_flux.set_face_flux_correction(operators, interior, exterior, scratch);
-      if (interior_nodal) {
-        const auto column = columns[interior_nodal->nodes[sample]];
-        for (std::size_t equation = 0; equation < fields; ++equation) {
-          packed.face(equation, column) = nodal_lift_scale * scratch.correction[equation];
-        }
-        continue;
-      }
-      GroupOperators::apply_quadrature_lift(face, sample, scratch.correction, node_count,
-                                            derivative);
+      auto traces = sample_traces(sampling, sample, operators.normal, cell, neighbor, scratch);
+      if (patch) apply_incident_field(*patch, sample, time, traces, scratch);
+      linear_flux.set_face_flux_correction(operators, traces.interior, traces.exterior, scratch);
+      accumulate_face_correction(sampling, sample, scratch.correction, nodal_lift_scale, packed,
+                                 columns, derivative);
     }
   }
 
