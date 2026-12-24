@@ -10,6 +10,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
@@ -131,6 +132,69 @@ TEST(test_dispersion, factories_reproduce_frequency_domain_susceptibility) {
       physics::drude(electric,
                      {.omega_p = plasma_frequency, .gamma = collision_rate, .epsilon0 = 1.}),
       omega, {j * omega * drude_chi}, "Drude");
+}
+
+TEST(test_dispersion, conjugate_pair_reproduces_complex_susceptibility) {
+  const Field electric{"E"};
+  constexpr double omega = 1.9;
+  const physics::ConjugatePairParameters parameters{
+      .pole = {-0.7, 1.1}, .residue = {0.8, -0.45}, .scale = 1.6};
+  const auto pole = physics::conjugate_pair(electric, parameters);
+  ASSERT_EQ(pole.fields.size(), 2u);
+  EXPECT_TRUE(pole.target.same_as(electric));
+  EXPECT_TRUE(pole.response.same_as(pole.fields[0]));
+
+  const Complex positive_frequency =
+      parameters.scale * parameters.residue / (j * omega - parameters.pole);
+  const Complex conjugate_frequency =
+      parameters.scale * std::conj(parameters.residue) / (j * omega - std::conj(parameters.pole));
+  check_harmonic_response(
+      electric, pole, omega,
+      {positive_frequency + conjugate_frequency, -j * (positive_frequency - conjugate_frequency)},
+      "conjugate pair");
+}
+
+TEST(test_dispersion, conjugate_pairs_sum_before_scaling_electric_and_magnetic_rates) {
+  auto grid = line(1, 0., 1.);
+  grid.add_region("material", {0});
+  const auto& material = grid.region("material");
+  const Field e{"E"}, h{"H"};
+  const Parameter eps{"epsilon"}, mu{"mu"};
+  Problem problem(EquationSystem({e, h}, {eps * dt(e) == -dx(h), mu * dt(h) == -dx(e)}));
+  problem.material({{eps, 2.}, {mu, 4.}});
+  problem.add(material, physics::conjugate_pair(e, {.pole = {-1., 2.}, .residue = {1., -1.}}));
+  problem.add(material, physics::conjugate_pair(e, {.pole = {0., -2.}, .residue = {2., 1.}}));
+  problem.add(material,
+              physics::conjugate_pair(h, {.pole = {-1., 0.}, .residue = {3., 0.}, .scale = 0.5}));
+
+  const Space space(grid, 1);
+  Solver simulation(space, problem, {.flux = Solver::rusanov([](auto) { return 1.; })});
+  auto state = simulation.zero_state();
+  state.groups[0].fill(1.);
+  state.auxiliary[0].fill(1.);
+  const auto rhs = simulation.rhs(state);
+  // Constant E = H = 1. Only the first pair starts with nonzero P = Q = 1.
+  EXPECT_NEAR(rhs.groups[0](0, 0, 0), -((-1. - 2. + 2.) + 4.) / 2., 1e-12);
+  EXPECT_NEAR(rhs.groups[0](0, 0, 1), -3. / 4., 1e-12);
+}
+
+TEST(test_dispersion, conjugate_pair_rejects_invalid_coefficients) {
+  const Field field{"E"};
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  const physics::ConjugatePairParameters invalid[]{
+      {.pole = {nan, 0.}},
+      {.pole = {-1., inf}},
+      {.pole = {0.1, 0.}},
+      {.residue = {nan, 0.}},
+      {.residue = {1., inf}},
+      {.scale = nan},
+      {.scale = 0.},
+      {.scale = -1.},
+      {.residue = {0., std::numeric_limits<double>::max()}}};
+  for (const auto& parameters : invalid) {
+    EXPECT_THROW((void)physics::conjugate_pair(field, parameters), std::invalid_argument);
+  }
 }
 
 TEST(test_dispersion, lorentz_pulse_reflection_matches_dispersive_fresnel_coefficient) {
