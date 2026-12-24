@@ -23,6 +23,7 @@
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/integration.hpp"
 #include "oiseau/dg/solver/detail/group_operators.hpp"
+#include "oiseau/dg/solver/detail/incident_source.hpp"
 #include "oiseau/dg/solver/detail/linear_flux.hpp"
 #include "oiseau/dg/solver/detail/local_operators.hpp"
 #include "oiseau/dg/solver/detail/material_map.hpp"
@@ -85,6 +86,7 @@ struct LinearDG<Dimension>::Impl {
   Policies policies;
 
   LinearFlux linear_flux;
+  std::optional<detail::IncidentSource> incident;
   std::vector<GroupOperators> group_operators;
 
   // Build the mesh integration rules and cache the flux operators shared by all time steps.
@@ -102,6 +104,10 @@ struct LinearDG<Dimension>::Impl {
     if (problem.boundary_state()) {
       if (policies.boundary_state) throw std::invalid_argument("Duplicate boundary state");
       policies.boundary_state = problem.boundary_state();
+    }
+    if (problem.tfsf()) {
+      incident.emplace(problem, *space, integration, materials,
+                       policies.face_integration == FaceIntegration::Nodal);
     }
     const auto groups = space->element_groups();
     group_operators.reserve(groups.size());
@@ -190,7 +196,7 @@ struct LinearDG<Dimension>::Impl {
   }
 
   // Pack nodal corrections for the group lift and apply quadrature corrections directly.
-  void add_face_derivative(const Integration::FaceRule& face,
+  void add_face_derivative(double time, const Integration::FaceRule& face,
                            std::span<const typename LinearFlux::FaceFluxOperators> fluxes,
                            NodalValues cell, NodalValues neighbor, std::span<double> derivative,
                            FaceScratch& scratch, const PackedCell& packed,
@@ -201,6 +207,7 @@ struct LinearDG<Dimension>::Impl {
         policies.face_integration == FaceIntegration::Nodal ? face.interior_nodal.get() : nullptr;
     const auto* exterior_nodal = interior_nodal ? face.exterior_nodal.get() : nullptr;
     const auto sample_count = interior_nodal ? interior_nodal->nodes.size() : face.point_count();
+    const auto* patch = incident ? incident->find_patch(face) : nullptr;
     const auto nodal_lift_scale = interior_nodal ? face.nodal_lift_scale() : 0.0;
     for (std::size_t sample = 0; sample < sample_count; ++sample) {
       const auto& operators = fluxes[fluxes.size() == 1 ? 0 : sample];
@@ -208,9 +215,17 @@ struct LinearDG<Dimension>::Impl {
           interior_nodal
               ? nodal_trace(cell, interior_nodal->nodes[sample], fields)
               : interpolate_trace(scratch.interior_trace, face.interior->trace, sample, cell);
-      const auto exterior = sample_exterior_trace(face, exterior_nodal, neighbor, sample, interior,
-                                                  operators.normal, scratch.exterior_trace);
+      auto exterior = sample_exterior_trace(face, exterior_nodal, neighbor, sample, interior,
+                                            operators.normal, scratch.exterior_trace);
 
+      if (patch) {
+        // A nodal gather aliases the neighbor's state. Quadrature already uses scratch.
+        if (exterior_nodal) std::ranges::copy(exterior, scratch.exterior_trace.begin());
+        // The flux operator fills exterior_normal_flux after both traces are ready.
+        incident->correct(*patch, sample, time, scratch.exterior_trace,
+                          scratch.exterior_normal_flux);
+        exterior = scratch.exterior_trace;
+      }
       linear_flux.set_face_flux_correction(operators, interior, exterior, scratch);
       if (interior_nodal) {
         const auto column = columns[interior_nodal->nodes[sample]];
@@ -224,9 +239,9 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  void assemble_faces(std::size_t cell_index, const Integration::CellRule& cell, const State& state,
-                      NodalValues values, std::span<double> derivative, const PackedCell& packed,
-                      FaceScratch& scratch) const {
+  void assemble_faces(double time, std::size_t cell_index, const Integration::CellRule& cell,
+                      const State& state, NodalValues values, std::span<double> derivative,
+                      const PackedCell& packed, FaceScratch& scratch) const {
     const auto& group = group_operators[cell.group_index];
     const auto fields = scratch.interior_trace.size();
     auto fluxes = linear_flux.face_operators(cell_index);
@@ -235,15 +250,16 @@ struct LinearDG<Dimension>::Impl {
           face.is_boundary()
               ? values
               : StateLayout::nodal_values(state, integration.cell(face.neighbor_cell), fields);
-      add_face_derivative(face, fluxes.first(face.normal_count()), values, neighbor, derivative,
-                          scratch, packed, group.face_columns(face.local_face));
+      add_face_derivative(time, face, fluxes.first(face.normal_count()), values, neighbor,
+                          derivative, scratch, packed, group.face_columns(face.local_face));
       fluxes = fluxes.subspan(face.normal_count());
     }
   }
 
   // Assemble the time derivative without advancing time. Keep callbacks in mesh order.
   // Only interleaved groups need simultaneous buffers for a single evaluation.
-  void assemble(const State& state, State& output, typename Workspace::Data& workspace) const {
+  void assemble(double time, const State& state, State& output,
+                typename Workspace::Data& workspace) const {
     // GroupOperators applies the symbolic time factors to the complete primary residual.
     local.apply(state, output);
     const auto fields = equations.fields().size();
@@ -261,7 +277,7 @@ struct LinearDG<Dimension>::Impl {
       } else {
         pack_volume_flux(cell, values, fields, packed);
       }
-      assemble_faces(cell_index, cell, state, values, derivative, packed, workspace.scratch);
+      assemble_faces(time, cell_index, cell, state, values, derivative, packed, workspace.scratch);
 
       const bool group_complete = cell.group_cell_index + 1 == group_cell_count;
       if (group_complete) {
@@ -402,6 +418,20 @@ auto LinearDG<Dimension>::make_workspace() const -> Workspace {
 
 template <std::size_t Dimension>
 void LinearDG<Dimension>::rhs(const State& input, State& output, Workspace& workspace) const {
+  if (m_impl->incident) throw std::logic_error("TF/SF sources require an explicit RHS time");
+  rhs(0.0, input, output, workspace);
+}
+
+template <std::size_t Dimension>
+auto LinearDG<Dimension>::rhs(const State& state) const -> State {
+  if (m_impl->incident) throw std::logic_error("TF/SF sources require an explicit RHS time");
+  return rhs(0.0, state);
+}
+
+template <std::size_t Dimension>
+void LinearDG<Dimension>::rhs(double time, const State& input, State& output,
+                              Workspace& workspace) const {
+  if (!std::isfinite(time)) throw std::invalid_argument("RHS time must be finite");
   if (&input == &output) throw std::invalid_argument("RHS input and output must be distinct");
   if (!workspace.m_data || workspace.m_data->groups.data() != m_impl->group_operators.data()) {
     throw std::invalid_argument("RHS workspace belongs to a different solver");
@@ -409,15 +439,16 @@ void LinearDG<Dimension>::rhs(const State& input, State& output, Workspace& work
   m_impl->layout.validate(input);
   m_impl->layout.validate(output);
   for (auto& group : output.groups) group.fill(0.0);
-  m_impl->assemble(input, output, *workspace.m_data);
+  m_impl->assemble(time, input, output, *workspace.m_data);
 }
 
 template <std::size_t Dimension>
-auto LinearDG<Dimension>::rhs(const State& state) const -> State {
+auto LinearDG<Dimension>::rhs(double time, const State& state) const -> State {
+  if (!std::isfinite(time)) throw std::invalid_argument("RHS time must be finite");
   m_impl->layout.validate(state);
   auto output = zero_state();
   typename Workspace::Data workspace(m_impl->group_operators, equations().fields().size(), false);
-  m_impl->assemble(state, output, workspace);
+  m_impl->assemble(time, state, output, workspace);
   return output;
 }
 

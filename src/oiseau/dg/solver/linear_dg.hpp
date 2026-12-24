@@ -183,6 +183,10 @@ class LinearDG {
 
   /// Buffers grow on first use. Keep the originating solver alive (moving it is safe).
   [[nodiscard]] Workspace make_workspace() const;
+  /// Evaluate the residual at a Runge-Kutta stage time. Required for TF/SF sources.
+  State rhs(double time, const State& state) const;
+  void rhs(double time, const State& input, State& output, Workspace& workspace) const;
+  /// Untimed overloads are for source-free problems.
   /// Overwrite a distinct, correctly shaped output. A throwing callback may leave partial output.
   void rhs(const State& input, State& output, Workspace& workspace) const;
   State rhs(const State& state) const;

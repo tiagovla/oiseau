@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "oiseau/dg/ade.hpp"
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/material.hpp"
+#include "oiseau/dg/tfsf.hpp"
 #include "oiseau/mesh/region.hpp"
 
 namespace oiseau::dg {
@@ -56,6 +58,11 @@ class Problem {
     ADE model;            ///< Fields, local dynamics and feedback for this instance.
   };
 
+  struct TFSFAssignment {
+    mesh::Region region;
+    IncidentField incident;
+  };
+
   explicit Problem(EquationSystem equations) : m_equations(std::move(equations)) {}
 
   /// Fallback for cells outside all explicit assignments.
@@ -81,6 +88,14 @@ class Problem {
 
   /** @brief Return models in registration order. Adding a model can invalidate the span. */
   std::span<const AuxiliaryAssignment> auxiliary() const { return m_auxiliary; }
+
+  /// Register one closed total-field region. The solver resolves its interface on setup.
+  void add(const mesh::Region& region, TFSF source) {
+    if (m_tfsf) throw std::invalid_argument("Only one TF/SF region is supported");
+    m_tfsf.emplace(region, std::move(source.incident));
+  }
+
+  const std::optional<TFSFAssignment>& tfsf() const { return m_tfsf; }
 
   void boundary_state(BoundaryState boundary) { m_boundary = std::move(boundary); }
 
@@ -113,6 +128,11 @@ class Problem {
         out << "  feeds " << coupling.target.name() << " with "
             << format_expression(coupling.contribution) << '\n';
       }
+    }
+    if (m_tfsf) {
+      out << "TF/SF on " << region_name(m_tfsf->region) << " with incident fields";
+      for (const auto& field : m_tfsf->incident.fields) out << ' ' << field.name();
+      out << '\n';
     }
     if (m_boundary) out << "Boundary state: custom callback\n";
     return out.str();
@@ -238,6 +258,7 @@ class Problem {
   std::optional<Material> m_default;
   std::vector<Assignment> m_assignments;
   std::vector<AuxiliaryAssignment> m_auxiliary;
+  std::optional<TFSFAssignment> m_tfsf;
   BoundaryState m_boundary;
 };
 

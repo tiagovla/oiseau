@@ -13,6 +13,7 @@
 #include <random>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"
+#include "oiseau/dg/tfsf.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/geometry.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -376,6 +378,43 @@ TEST(test_linear_dg, nodal_flux_reads_both_traces_directly_from_the_state) {
   state.groups[0](0, 1, 0) = state.groups[0](1, 0, 0) = 1.0;
   solver.rhs(state);
   EXPECT_EQ(shared_traces, 2u);
+}
+
+TEST(test_linear_dg, tfsf_validates_region_field_handles_and_background) {
+  using Solver = dg::solver::LinearDG1D;
+  const mesh::Mesh line{
+      mesh::Topology({{0, 1}, {1, 2}, {2, 3}}, {mesh::CellKind::Interval, mesh::CellKind::Interval,
+                                                mesh::CellKind::Interval}),
+      mesh::Geometry({0, 1, 2, 3}, 1)};
+  const dg::Space space(line, 1);
+  const dg::Field u{"u"};
+  const dg::Parameter eps{"epsilon"};
+  const dg::EquationSystem equations({u}, {eps * dg::dt(u) == -dg::dx(u)});
+  const Solver::Policies policies{.flux = Solver::rusanov([](auto) { return 1.; })};
+  const dg::IncidentField incident{.fields = {u},
+                                   .evaluate = [](double, auto, auto out) { out[0] = 1.; }};
+  const mesh::Region total(1, "center", {1});
+  dg::Problem background(equations);
+  background.material({{eps, 1.}});
+  const auto build = [&](const mesh::Region& region, const dg::IncidentField& field) {
+    auto problem = background;
+    problem.add(region, dg::TFSF{field});
+    return Solver(space, problem, policies);
+  };
+  EXPECT_NO_THROW(build(total, incident));
+  EXPECT_THROW(build({1, "empty", {}}, incident), std::invalid_argument);
+  EXPECT_THROW(build({1, "outside", {3}}, incident), std::invalid_argument);
+  EXPECT_THROW(build({1, "open", {0}}, incident), std::invalid_argument);
+  EXPECT_THROW(build(total, {}), std::invalid_argument);
+  EXPECT_THROW(build(total, {{dg::Field{"u"}}, incident.evaluate}), std::invalid_argument);
+  EXPECT_THROW(build(total, {{u, u}, incident.evaluate}), std::invalid_argument);
+  EXPECT_THROW(build(total, {{u}, incident.evaluate, 2}), std::invalid_argument);
+  EXPECT_THROW(build(total, {{u}, incident.evaluate, 1, {2.}}), std::invalid_argument);
+  background.material(total, {{eps, 2.}});
+  EXPECT_THROW(build(total, incident), std::invalid_argument);
+  background.add(total, dg::TFSF{incident});
+  EXPECT_THROW(background.add(total, dg::TFSF{incident}), std::invalid_argument);
+  EXPECT_NE(background.describe().find("TF/SF on center"), std::string::npos);
 }
 
 TEST(test_linear_dg, policies_default_to_quadrature_face_sampling) {
