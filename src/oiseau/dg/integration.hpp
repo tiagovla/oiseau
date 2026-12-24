@@ -83,6 +83,8 @@ class Integration {
      * @details @f$W@f$ uses canonical face weights. Physical scaling belongs to FaceRule.
      */
     Matrix lift;
+    /// Quadrature points in parent cell coordinates, including orientation and patch mapping.
+    Matrix points;
   };
 
   /** @brief Collocated face operators in the order of the face samples. */

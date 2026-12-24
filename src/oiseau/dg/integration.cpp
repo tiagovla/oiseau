@@ -480,9 +480,9 @@ class FaceRuleBuilder {
         std::make_shared<const QuadratureRule>(make_face_quadrature(kind, order));
     const auto build = [&](const ReferenceOperators& reference, const std::vector<Point>& corners) {
       constexpr std::array indices{0, 1, 2, 3};
-      const auto points = face_points(corners, std::span(indices).first(corners.size()),
-                                      m_dimension, identity_permutation, quadrature->nodes);
-      return build_reference(reference, quadrature, points);
+      auto points = face_points(corners, std::span(indices).first(corners.size()), m_dimension,
+                                identity_permutation, quadrature->nodes);
+      return build_reference(reference, quadrature, std::move(points));
     };
     auto& face = cell.m_face_rules.emplace_back();
     face.local_face = face_index;
@@ -526,16 +526,16 @@ class FaceRuleBuilder {
       quadrature =
           std::make_shared<const QuadratureRule>(make_face_quadrature(face_kind, face_order));
     }
-    const auto points =
+    auto points =
         face_points(reference.vertices, vertices, m_dimension, permutation, quadrature->nodes);
-    auto rule = build_reference(reference, quadrature, points);
+    auto rule = build_reference(reference, quadrature, std::move(points));
     m_face_rules.emplace(key, rule);
     return rule;
   }
 
   static std::shared_ptr<const ReferenceFaceRule> build_reference(
       const ReferenceOperators& reference, const std::shared_ptr<const QuadratureRule>& quadrature,
-      const Matrix& points) {
+      Matrix points) {
     Matrix trace = interpolation_on_points(reference, points);
     Matrix lift = xt::linalg::dot(trace, xt::transpose(reference.volume->inverse_mass));
     for (std::size_t q = 0; q < quadrature->weights.size(); ++q) {
@@ -543,8 +543,11 @@ class FaceRuleBuilder {
         lift(q, node) *= quadrature->weights(q);
       }
     }
-    return std::make_shared<const ReferenceFaceRule>(ReferenceFaceRule{
-        .quadrature = quadrature, .trace = std::move(trace), .lift = std::move(lift)});
+    return std::make_shared<const ReferenceFaceRule>(
+        ReferenceFaceRule{.quadrature = quadrature,
+                          .trace = std::move(trace),
+                          .lift = std::move(lift),
+                          .points = std::move(points)});
   }
 
   std::shared_ptr<const NodalFaceRule> nodal_face_reference(std::size_t group_index,
