@@ -24,10 +24,10 @@
 #include <xtensor/views/xslice.hpp>
 #include <xtensor/views/xview.hpp>
 
-#include "oiseau/dg/detail/cell_mapping.hpp"
-#include "oiseau/dg/detail/face_mapping.hpp"
-#include "oiseau/dg/detail/geometry.hpp"
-#include "oiseau/dg/detail/quadrature.hpp"
+#include "oiseau/dg/geometry/cell_mapping.hpp"
+#include "oiseau/dg/geometry/face_mapping.hpp"
+#include "oiseau/dg/geometry/geometry_utils.hpp"
+#include "oiseau/dg/integration/quadrature.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/geometry.hpp"

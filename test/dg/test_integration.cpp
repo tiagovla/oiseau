@@ -27,11 +27,11 @@
 #include <xtensor/views/xview.hpp>
 
 #include "oiseau/dg/connectivity.hpp"
-#include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/integration/quadrature.hpp"
 #include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"

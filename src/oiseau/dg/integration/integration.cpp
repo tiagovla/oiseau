@@ -28,11 +28,11 @@
 #include <xtensor/views/xview.hpp>
 
 #include "oiseau/dg/connectivity.hpp"
-#include "oiseau/dg/detail/cell_mapping.hpp"
-#include "oiseau/dg/detail/face_mapping.hpp"
-#include "oiseau/dg/detail/mapped_volume.hpp"
-#include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/geometry/cell_mapping.hpp"
+#include "oiseau/dg/geometry/face_mapping.hpp"
+#include "oiseau/dg/integration/mapped_volume.hpp"
+#include "oiseau/dg/integration/quadrature.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/space.hpp"

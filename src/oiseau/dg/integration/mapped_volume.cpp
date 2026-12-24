@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "oiseau/dg/detail/mapped_volume.hpp"
+#include "oiseau/dg/integration/mapped_volume.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +17,7 @@
 #include <xtensor-blas/xlinalg.hpp>
 #include <xtensor/generators/xbuilder.hpp>
 
-#include "oiseau/dg/detail/quadrature.hpp"
+#include "oiseau/dg/integration/quadrature.hpp"
 
 namespace oiseau::dg::detail {
 

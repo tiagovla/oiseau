@@ -19,9 +19,9 @@
 #include <vector>
 #include <xtensor/generators/xbuilder.hpp>
 
-#include "oiseau/dg/detail/cell_mapping.hpp"
-#include "oiseau/dg/detail/geometry.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/geometry/cell_mapping.hpp"
+#include "oiseau/dg/geometry/geometry_utils.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/io/gmsh.hpp"
 #include "oiseau/mesh/cell.hpp"

@@ -13,9 +13,9 @@
 #include <vector>
 
 #include "oiseau/dg/connectivity.hpp"
-#include "oiseau/dg/detail/cell_mapping.hpp"
-#include "oiseau/dg/detail/face_mapping.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/geometry/cell_mapping.hpp"
+#include "oiseau/dg/geometry/face_mapping.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/geometry.hpp"
 #include "oiseau/mesh/mesh.hpp"

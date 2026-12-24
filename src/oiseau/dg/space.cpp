@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "oiseau/dg/detail/cell_mapping.hpp"
+#include "oiseau/dg/geometry/cell_mapping.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/geometry.hpp"
