@@ -6,6 +6,10 @@
 
 include(GoogleTest)
 
+if(TARGET oiseau_tfsf_1d)
+    add_test(NAME test_tfsf.dielectric_reflection COMMAND oiseau_tfsf_1d)
+endif()
+
 include(macros.cmake)
 
 add_subdirectory(dg)

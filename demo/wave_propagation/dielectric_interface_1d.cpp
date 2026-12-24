@@ -21,8 +21,8 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
-#include <span>
 
+#include "interface_flux.hpp"
 #include "mesh.hpp"
 #include "oiseau.hpp"
 #include "output.hpp"
@@ -33,21 +33,6 @@ using namespace wave_propagation;
 using Solver = solver::LinearDG1D;
 
 double gaussian(double offset) { return std::exp(-400.0 * offset * offset); }
-
-/// Match tangential fields using the impedances on both sides of each face.
-Solver::NumericalFlux interface_flux(Parameter eps, Parameter mu) {
-  return [eps, mu](const Solver::FaceSample& face, std::span<double> flux) {
-    const auto& inside = face.interior_material();
-    const auto& outside = face.exterior_material();
-    const double z_in = std::sqrt(inside[mu] / inside[eps]);
-    const double z_out = std::sqrt(outside[mu] / outside[eps]);
-    flux[Ey] = (z_in * face.interior_flux(Ey) + z_out * face.exterior_flux(Ey) - face.jump(Ey)) /
-               (z_in + z_out);
-    flux[Hz] = (z_out * face.interior_flux(Hz) + z_in * face.exterior_flux(Hz) -
-                z_in * z_out * face.jump(Hz)) /
-               (z_in + z_out);
-  };
-}
 
 }  // namespace
 
