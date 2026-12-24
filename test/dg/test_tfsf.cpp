@@ -346,10 +346,19 @@ TEST(test_tfsf, curved_split_interface_samples_the_physical_face_with_mixed_orde
                                    std::fill(values.begin(), values.end(), 0.0);
                                    values[0] = 1.0;
                                  }}});
-  const PlaneSolver solver(space, problem,
-                           {.flux = PlaneSolver::rusanov([](const auto&) { return 1.0; }),
-                            .face_matching = FaceMatching::Geometric});
-  static_cast<void>(solver.rhs(0.0, solver.zero_state()));
+  const auto evaluate = [&](solver::FaceIntegration mode) {
+    samples.clear();
+    const PlaneSolver solver(space, problem,
+                             {.flux = PlaneSolver::rusanov([](const auto&) { return 1.0; }),
+                              .face_integration = mode,
+                              .face_matching = FaceMatching::Geometric});
+    return solver.rhs(0.0, solver.zero_state());
+  };
+  const auto quadrature = evaluate(solver::FaceIntegration::Quadrature);
+  const auto quadrature_points = samples;
+  const auto nodal = evaluate(solver::FaceIntegration::Nodal);
+  EXPECT_EQ(samples, quadrature_points);
+  EXPECT_EQ(nodal.groups, quadrature.groups);
 
   ASSERT_GE(samples.size(), 4u);
   bool sampled_lower_patch = false;
