@@ -46,7 +46,6 @@ if(NOT WIN32)
     )
 endif()
 target_link_libraries(cpp PRIVATE oiseau xtensor_stack)
-target_include_directories(cpp PRIVATE ../src)
 
 if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
     set(WHEEL_LICENSE_DIR "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/licenses")

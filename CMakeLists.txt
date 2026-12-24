@@ -119,9 +119,9 @@ set_property(
 target_link_libraries(oiseau PRIVATE oiseau_deps PUBLIC xtensor spdlog::spdlog)
 target_include_directories(
     oiseau
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<BUILD_INTERFACE:${OISEAU_PUBLIC_INCLUDE_DIR}>
         $<INSTALL_INTERFACE:include>
 )
 if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
@@ -143,12 +143,6 @@ if(TARGET openblas_static AND NOT OISEAU_BUILD_SHARED)
 endif()
 
 install(DIRECTORY include/ DESTINATION include FILES_MATCHING PATTERN "*.hpp")
-install(
-    DIRECTORY ${OISEAU_PUBLIC_INCLUDE_DIR}/
-    DESTINATION include
-    FILES_MATCHING
-    PATTERN "*.hpp"
-)
 
 # CMAKE Modules
 

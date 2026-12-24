@@ -19,4 +19,13 @@ add_test(oiseau_test_dg_linear_dg test_linear_dg.cpp)
 add_test(oiseau_test_dg_plane_wave test_plane_wave.cpp)
 add_test(oiseau_test_dg_tfsf test_tfsf.cpp)
 
+target_include_directories(
+    oiseau_test_dg_geometry
+    PRIVATE ${PROJECT_SOURCE_DIR}/src
+)
+target_include_directories(
+    oiseau_test_dg_integration
+    PRIVATE ${PROJECT_SOURCE_DIR}/src
+)
+
 add_subdirectory(nodal)
