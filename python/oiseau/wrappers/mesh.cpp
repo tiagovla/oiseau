@@ -4,9 +4,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Python's configuration header must set feature macros before system headers.
+// clang-format off
+#include <nanobind/nanobind.h>
+// clang-format on
 #include "oiseau/mesh/mesh.hpp"
 
-#include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>

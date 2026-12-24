@@ -9,11 +9,13 @@
 #include <nanobind/operators.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/function.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -34,10 +36,14 @@
 #include "oiseau/dg/nodal/ref_quadrilateral.hpp"
 #include "oiseau/dg/nodal/ref_tetrahedron.hpp"
 #include "oiseau/dg/nodal/ref_triangle.hpp"
+#include "oiseau/dg/physics/plane_wave.hpp"
+#include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/solver/state.hpp"
 #include "oiseau/dg/space.hpp"
+#include "oiseau/dg/tfsf.hpp"
 #include "oiseau/mesh/mesh.hpp"
+#include "oiseau/mesh/region.hpp"
 #include "oiseau/time/rk4.hpp"
 #include "oiseau/time/run.hpp"
 
@@ -154,6 +160,77 @@ void dg(py::module_& m) {
            py::arg("equations"))
       .def("field_index", &EquationSystem::field_index, py::arg("field"));
 
+  using Pair = std::pair<Field, Field>;
+  using Point = std::array<double, 2>;
+  using Waveform = std::function<double(double)>;
+  using IncidentCallback = std::function<std::vector<double>(double, const Point&)>;
+  py::class_<IncidentField>(m, "IncidentField")
+      .def(
+          "__init__",
+          [](IncidentField* self, std::vector<Field> fields, IncidentCallback evaluate) {
+            new (self) IncidentField{
+                .fields = std::move(fields),
+                .evaluate =
+                    [evaluate = std::move(evaluate)](double time, std::span<const double> point,
+                                                     std::span<double> out) {
+                      const auto values = evaluate(time, {point[0], point[1]});
+                      if (values.size() != out.size())
+                        throw std::invalid_argument("Expected one value per incident field");
+                      std::ranges::copy(values, out.begin());
+                    },
+                .dimension = 2};
+          },
+          py::arg("fields"), py::arg("evaluate"),
+          "Evaluate incident components in field order with evaluate(time, (x, y)).");
+  m.def(
+      "gaussian", [](double center, double width) { return physics::gaussian({center, width}); },
+      py::kw_only(), py::arg("center"), py::arg("width"));
+  m.def(
+      "modulated_gaussian",
+      [](double frequency, double center, double width) {
+        return physics::modulated_gaussian({frequency, center, width});
+      },
+      py::kw_only(), py::arg("frequency"), py::arg("center"), py::arg("width"));
+  m.def(
+      "plane_wave_tm",
+      [](Field electric, Pair magnetic, Point direction, Waveform waveform, Point origin,
+         double epsilon, double mu) {
+        return physics::plane_wave_tm({electric,
+                                       {magnetic.first, magnetic.second},
+                                       direction,
+                                       origin,
+                                       epsilon,
+                                       mu,
+                                       std::move(waveform)});
+      },
+      py::kw_only(), py::arg("electric"), py::arg("magnetic"), py::arg("direction"),
+      py::arg("waveform"), py::arg("origin") = Point{}, py::arg("epsilon") = 1.0,
+      py::arg("mu") = 1.0, "TM plane wave with electric Ez and magnetic (Hx, Hy).");
+  m.def(
+      "plane_wave_te",
+      [](Pair electric, Field magnetic, Point direction, Waveform waveform, Point origin,
+         double epsilon, double mu) {
+        return physics::plane_wave_te({{electric.first, electric.second},
+                                       magnetic,
+                                       direction,
+                                       origin,
+                                       epsilon,
+                                       mu,
+                                       std::move(waveform)});
+      },
+      py::kw_only(), py::arg("electric"), py::arg("magnetic"), py::arg("direction"),
+      py::arg("waveform"), py::arg("origin") = Point{}, py::arg("epsilon") = 1.0,
+      py::arg("mu") = 1.0, "TE plane wave with electric (Ex, Ey) and magnetic Hz.");
+  py::class_<TFSF>(m, "TFSF").def(py::init<IncidentField>(), py::arg("incident"));
+  py::class_<Problem>(m, "Problem")
+      .def(py::init_implicit<EquationSystem>(), py::arg("equations"))
+      .def(
+          "add",
+          [](Problem& problem, std::vector<std::size_t> cells, TFSF source) {
+            problem.add(mesh::Region(0, "", std::move(cells)), std::move(source));
+          },
+          py::arg("cells"), py::arg("source"), "Mark total-field cells by mesh index.");
+
   py::class_<Space>(m, "Space")
       .def(py::init<const mesh::Mesh&, unsigned>(), py::arg("mesh"), py::arg("order"),
            py::keep_alive<1, 2>())
@@ -182,7 +259,7 @@ void dg(py::module_& m) {
   py::class_<LinearDG2D>(m, "LinearDG2D")
       .def(
           "__init__",
-          [](LinearDG2D* self, const Space& space, EquationSystem equations, double wave_speed,
+          [](LinearDG2D* self, const Space& space, const Problem& problem, double wave_speed,
              BoundaryCallback boundary, bool match_nonconforming) {
             LinearDG2D::BoundaryState ghost_state;
             if (boundary) {
@@ -199,7 +276,7 @@ void dg(py::module_& m) {
               };
             }
             new (self) LinearDG2D(
-                space, std::move(equations),
+                space, problem,
                 LinearDG2D::Policies{
                     .flux = LinearDG2D::rusanov([wave_speed](const auto&) { return wave_speed; }),
                     .boundary_state = std::move(ghost_state),
@@ -209,6 +286,13 @@ void dg(py::module_& m) {
           py::arg("space"), py::arg("equations"), py::arg("wave_speed"),
           py::arg("boundary_state").none() = py::none(), py::arg("match_nonconforming") = false,
           py::keep_alive<1, 2>())
+      .def("zero_state", &LinearDG2D::zero_state)
+      .def(
+          "rhs",
+          [](const LinearDG2D& solver, double time, const State& state) {
+            return solver.rhs(time, state);
+          },
+          py::arg("time"), py::arg("state"))
       .def("initial_state", &LinearDG2D::initial_state, py::arg("field"), py::arg("value"));
 
   m.def(

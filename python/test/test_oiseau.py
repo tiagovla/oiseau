@@ -72,3 +72,41 @@ def test_quadratic_geometry_independent_of_solution_order():
     initial = solver.initial_state(field, lambda x, y: x)
     (values,) = run_rk4(solver, initial, initial_time=0.0, time_step=0.01, steps=1).groups
     np.testing.assert_allclose(values[0, :, 0], high.group_nodes[0][0, :, 0] - 0.01, atol=1e-11)
+
+
+def test_tfsf_tm_matches_a_custom_incident_field_on_the_center_cell():
+    from oiseau.dg import IncidentField, Problem, TFSF, dy, plane_wave_tm
+
+    points = [(x, y) for y in range(4) for x in range(4)]
+    cells = [[i, i + 1, i + 5, i + 4] for i in (0, 1, 2, 4, 5, 6, 8, 9, 10)]
+    space = Space(Mesh(points, cells, [CellKind.Quadrilateral] * 9), order=2)
+    ez, hx, hy = Field("Ez"), Field("Hx"), Field("Hy")
+    equations = EquationSystem(
+        [hx, hy, ez], [dt(ez) == dx(hy) - dy(hx), dt(hx) == -dy(ez), dt(hy) == dx(ez)]
+    )
+
+    def advance(wave):
+        problem = Problem(equations)
+        problem.add([4], TFSF(wave))
+        solver = LinearDG2D(space, problem, wave_speed=1.0)
+        del problem
+        state = solver.zero_state()
+        return run_rk4(solver, state, initial_time=1.0, time_step=0.01, steps=2).groups[0]
+
+    def pulse(t):
+        return max(0.0, t)
+
+    incident = plane_wave_tm(electric=ez, magnetic=(hx, hy), direction=(1.0, 0.0), waveform=pulse)
+    result = advance(incident)
+    assert np.max(np.abs(result[4])) > 1e-6
+    custom = IncidentField([hy, ez], lambda t, p: [-pulse(t - p[0]), pulse(t - p[0])])
+    np.testing.assert_allclose(result, advance(custom), atol=1e-13)
+
+
+def test_gaussian_waveforms():
+    from oiseau.dg import gaussian, modulated_gaussian
+
+    envelope = gaussian(center=2.0, width=0.5)
+    signal = modulated_gaussian(frequency=1.0, center=2.0, width=0.5)
+    assert envelope(2.0) == pytest.approx(1.0)
+    assert signal(2.5) == pytest.approx(-envelope(2.5))
