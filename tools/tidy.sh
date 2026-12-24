@@ -10,7 +10,7 @@ echo "Running clang-tidy on $NPROC threads..."
 
 find "$ROOT_DIR/src/oiseau" -name '*.cpp' -print0 | xargs -0 -P"$NPROC" -I{} bash -c '
   BASENAME=$(basename "{}" .cpp)
-  CLANG_FORCE_COLOR=1 clang-tidy -p "'"$ROOT_DIR"'/build" "{}" --header-filter="^'"$ROOT_DIR"'/src/oiseau/" --use-color > "'"$TMPDIR"'/${BASENAME}.log" 2>/dev/null
+  CLANG_FORCE_COLOR=1 clang-tidy -p "'"$ROOT_DIR"'/build" "{}" --use-color > "'"$TMPDIR"'/${BASENAME}.log" 2>/dev/null
   echo -n "."
 '
 

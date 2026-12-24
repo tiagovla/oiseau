@@ -39,8 +39,9 @@ repos:
           - --error-exitcode=2
           - --check-level=exhaustive
           - -Isrc
+          - -Iinclude
           - src
-        files: ^src/
+        files: ^(src|include)/
         pass_filenames: false
         stages: [pre-commit]
   - repo: https://github.com/pre-commit/pre-commit-hooks

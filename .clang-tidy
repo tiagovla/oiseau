@@ -1,7 +1,7 @@
 Checks: >
   bugprone-dangling-handle, bugprone-use-after-move, performance-move-const-arg, clang-analyzer-*, google-readability-*, -google-readability-avoid-underscore-in-googletest-name, modernize-*, -modernize-use-trailing-return-type, -modernize-use-std-numbers, -modernize-use-nodiscard,
 
-HeaderFilterRegex: src/.*
+HeaderFilterRegex: '(^|/)(src|include)/oiseau/'
 FormatStyle: file
 WarningsAsErrors: '*'
 ExtraArgs: [-Wno-ignored-gch]

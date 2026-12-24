@@ -116,9 +116,7 @@ jobs:
           echo "Running clang-tidy on .cpp files in src/..."
           find src -name '*.cpp' -print0 | \
             xargs -0 -r -n 1 -P $(nproc) \
-            clang-tidy \
-              -p build \
-              --header-filter='^src/oiseau'
+            clang-tidy -p build
   cppcheck:
     name: Cppcheck Analysis
     runs-on: ubuntu-26.04
@@ -145,4 +143,4 @@ jobs:
             --error-exitcode=2 \
             --check-level=exhaustive \
             src \
-            -I src
+            -I src -I include

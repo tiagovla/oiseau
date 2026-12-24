@@ -168,8 +168,8 @@ add_custom_command(
     COMMAND
         "${GCOVR_EXECUTABLE}" --gcov-executable "${OISEAU_GCOV_EXECUTABLE}"
         --gcov-object-directory "${CMAKE_BINARY_DIR}" --delete --filter
-        ${CMAKE_SOURCE_DIR}/src/ --html-details -o ${COVERAGE_DIR}/index.html
-        ${CMAKE_BINARY_DIR}
+        ${CMAKE_SOURCE_DIR}/src/ --filter ${CMAKE_SOURCE_DIR}/include/
+        --html-details -o ${COVERAGE_DIR}/index.html ${CMAKE_BINARY_DIR}
     COMMAND
         ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/website/coverage/custom.css
         ${COVERAGE_DIR}/index.css

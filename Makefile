@@ -70,7 +70,6 @@ CPPCHECK_FLAGS ?= \
 	--suppress=returnByReference \
 	--error-exitcode=2 \
 	--check-level=exhaustive
-CLANG_TIDY_FLAGS ?= --header-filter='^src/oiseau'
 
 CMAKE_ARGS ?= \
 	-DCMAKE_BUILD_TYPE=$(BUILD_TYPE) \
@@ -107,7 +106,7 @@ precommit:
 
 cppcheck:
 	@echo "Running cppcheck..."
-	@$(CPPCHECK) $(CPPCHECK_FLAGS) src -I src
+	@$(CPPCHECK) $(CPPCHECK_FLAGS) src -I src -I include
 
 scan-build:
 	@$(SCAN_BUILD) --status-bugs --use-cc="$(CLANG)" --use-c++="$(CLANGXX)" --exclude "_deps" \
