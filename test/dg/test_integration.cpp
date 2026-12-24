@@ -15,6 +15,7 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #include <xtensor-blas/xlinalg.hpp>
@@ -31,6 +32,7 @@
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/integration.hpp"
+#include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/cell.hpp"
@@ -40,6 +42,8 @@
 
 namespace oiseau {
 namespace {
+
+static_assert(std::is_same_v<dg::QuadratureRule, dg::Integration::QuadratureRule>);
 
 TEST(DGFaceQuadratureTest, point_has_one_weight_and_no_coordinates) {
   const auto [nodes, weights] = dg::detail::make_face_quadrature(mesh::CellKind::Point, 2);

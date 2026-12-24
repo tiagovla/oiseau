@@ -19,6 +19,7 @@
 #include "oiseau/dg/physics/plane_wave.hpp"
 #include "oiseau/dg/physics/pml.hpp"
 #include "oiseau/dg/problem.hpp"
+#include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/dg/tfsf.hpp"

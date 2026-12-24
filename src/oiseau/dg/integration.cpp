@@ -34,6 +34,7 @@
 #include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/geometry.hpp"
 #include "oiseau/dg/nodal/ref_element.hpp"
+#include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/mesh.hpp"
@@ -323,7 +324,6 @@ std::vector<Point> ordered_corners(const ReferenceOperators& reference, std::siz
 namespace detail {
 
 class FaceRuleBuilder {
-  using QuadratureRule = Integration::QuadratureRule;
   using ReferenceFaceRule = Integration::ReferenceFaceRule;
   using NodalFaceRule = Integration::NodalFaceRule;
   using FaceKey = std::tuple<std::size_t, std::size_t, unsigned, FacePermutation>;

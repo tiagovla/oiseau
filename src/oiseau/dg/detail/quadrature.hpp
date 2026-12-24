@@ -11,15 +11,10 @@
 #include <span>
 #include <xtensor/containers/xarray.hpp>
 
+#include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/mesh/cell.hpp"
 
 namespace oiseau::dg::detail {
-
-/** @brief Coordinates and weights in reference quadrature point order. */
-struct QuadratureRule {
-  xt::xarray<double> nodes;
-  xt::xarray<double> weights;
-};
 
 using FacePermutation = std::array<std::size_t, 4>;
 

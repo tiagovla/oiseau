@@ -16,8 +16,8 @@
 #include <xtensor/core/xtensor_forward.hpp>
 
 #include "oiseau/dg/connectivity.hpp"
-#include "oiseau/dg/detail/quadrature.hpp"
 #include "oiseau/dg/geometry.hpp"
+#include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/space.hpp"
 #include "oiseau/mesh/mesh.hpp"
 
@@ -70,7 +70,7 @@ class Integration {
    * Here @f$p@f$ is the higher of the adjacent cell orders on an interior face and
    * the local cell order on a boundary face. Curved and oblique patches can require higher orders.
    */
-  using QuadratureRule = detail::QuadratureRule;
+  using QuadratureRule = dg::QuadratureRule;
 
   /** @brief Face operators shared by cell shape, order, local face, quadrature, and orientation. */
   struct ReferenceFaceRule {
