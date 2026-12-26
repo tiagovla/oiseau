@@ -8,7 +8,8 @@
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --coverage")
 
-# Check for the gcovr version required by the coverage stylesheet.
+# Check for the gcovr version required for coverage reports.
+set(OISEAU_GCOVR_VERSION "8.9")
 find_program(GCOVR_EXECUTABLE gcovr)
 set(OISEAU_GCOVR_VERSION_OK FALSE)
 if(GCOVR_EXECUTABLE)
@@ -19,13 +20,13 @@ if(GCOVR_EXECUTABLE)
         RESULT_VARIABLE GCOVR_VERSION_RESULT
     )
     string(
-        REGEX MATCH "^gcovr [0-9]+[.][0-9]+"
+        REGEX MATCH "^gcovr [^ \r\n]+"
         GCOVR_VERSION_LINE
         "${GCOVR_VERSION_OUTPUT}"
     )
     if(
         GCOVR_VERSION_RESULT EQUAL 0
-        AND "${GCOVR_VERSION_LINE}" STREQUAL "gcovr 7.2"
+        AND "${GCOVR_VERSION_LINE}" STREQUAL "gcovr ${OISEAU_GCOVR_VERSION}"
     )
         set(OISEAU_GCOVR_VERSION_OK TRUE)
     endif()
@@ -35,13 +36,15 @@ if(NOT OISEAU_GCOVR_VERSION_OK)
     if(NOT OISEAU_COVERAGE_AUTO_INSTALL_GCOVR)
         message(
             FATAL_ERROR
-            "Coverage reporting requires gcovr 7.2; found: ${GCOVR_VERSION_LINE}. "
-            "Install gcovr 7.2 or enable OISEAU_COVERAGE_AUTO_INSTALL_GCOVR."
+            "Coverage reporting requires gcovr ${OISEAU_GCOVR_VERSION}; found: ${GCOVR_VERSION_LINE}. "
+            "Install gcovr ${OISEAU_GCOVR_VERSION} or enable OISEAU_COVERAGE_AUTO_INSTALL_GCOVR."
         )
     endif()
 
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    set(OISEAU_GCOVR_VENV "${CMAKE_BINARY_DIR}/_deps/gcovr-7.2")
+    set(OISEAU_GCOVR_VENV
+        "${CMAKE_BINARY_DIR}/_deps/gcovr-${OISEAU_GCOVR_VERSION}"
+    )
     set(OISEAU_GCOVR_PYTHON "${OISEAU_GCOVR_VENV}/bin/python")
     set(OISEAU_GCOVR_EXECUTABLE "${OISEAU_GCOVR_VENV}/bin/gcovr")
     set(OISEAU_GCOVR_VENV_OK FALSE)
@@ -54,20 +57,25 @@ if(NOT OISEAU_GCOVR_VERSION_OK)
             RESULT_VARIABLE OISEAU_GCOVR_VENV_VERSION_RESULT
         )
         string(
-            REGEX MATCH "^gcovr [0-9]+[.][0-9]+"
+            REGEX MATCH "^gcovr [^ \r\n]+"
             OISEAU_GCOVR_VENV_VERSION_LINE
             "${OISEAU_GCOVR_VENV_VERSION_OUTPUT}"
         )
         if(
             OISEAU_GCOVR_VENV_VERSION_RESULT EQUAL 0
-            AND "${OISEAU_GCOVR_VENV_VERSION_LINE}" STREQUAL "gcovr 7.2"
+            AND "${OISEAU_GCOVR_VENV_VERSION_LINE}"
+                STREQUAL
+                "gcovr ${OISEAU_GCOVR_VERSION}"
         )
             set(OISEAU_GCOVR_VENV_OK TRUE)
         endif()
     endif()
 
     if(NOT OISEAU_GCOVR_VENV_OK)
-        message(NOTICE "oiseau: Installing gcovr 7.2 into ${OISEAU_GCOVR_VENV}")
+        message(
+            NOTICE
+            "oiseau: Installing gcovr ${OISEAU_GCOVR_VERSION} into ${OISEAU_GCOVR_VENV}"
+        )
         execute_process(
             COMMAND "${Python3_EXECUTABLE}" -m venv "${OISEAU_GCOVR_VENV}"
             RESULT_VARIABLE OISEAU_GCOVR_VENV_RESULT
@@ -83,15 +91,16 @@ if(NOT OISEAU_GCOVR_VERSION_OK)
         execute_process(
             COMMAND
                 "${OISEAU_GCOVR_PYTHON}" -m pip install
-                --disable-pip-version-check --upgrade "gcovr==7.2"
+                --disable-pip-version-check --upgrade
+                "gcovr==${OISEAU_GCOVR_VERSION}"
             RESULT_VARIABLE OISEAU_GCOVR_INSTALL_RESULT
             ERROR_VARIABLE OISEAU_GCOVR_INSTALL_ERROR
         )
         if(NOT OISEAU_GCOVR_INSTALL_RESULT EQUAL 0)
             message(
                 FATAL_ERROR
-                "Could not install gcovr 7.2: ${OISEAU_GCOVR_INSTALL_ERROR}. "
-                "Check Python's venv/pip support and network access, or install gcovr 7.2 manually."
+                "Could not install gcovr ${OISEAU_GCOVR_VERSION}: ${OISEAU_GCOVR_INSTALL_ERROR}. "
+                "Check Python's venv/pip support and network access, or install gcovr ${OISEAU_GCOVR_VERSION} manually."
             )
         endif()
     endif()
@@ -104,17 +113,17 @@ if(NOT OISEAU_GCOVR_VERSION_OK)
         RESULT_VARIABLE GCOVR_VERSION_RESULT
     )
     string(
-        REGEX MATCH "^gcovr [0-9]+[.][0-9]+"
+        REGEX MATCH "^gcovr [^ \r\n]+"
         GCOVR_VERSION_LINE
         "${GCOVR_VERSION_OUTPUT}"
     )
     if(
         NOT GCOVR_VERSION_RESULT EQUAL 0
-        OR NOT "${GCOVR_VERSION_LINE}" STREQUAL "gcovr 7.2"
+        OR NOT "${GCOVR_VERSION_LINE}" STREQUAL "gcovr ${OISEAU_GCOVR_VERSION}"
     )
         message(
             FATAL_ERROR
-            "Expected gcovr 7.2 after installation; found: ${GCOVR_VERSION_LINE}"
+            "Expected gcovr ${OISEAU_GCOVR_VERSION} after installation; found: ${GCOVR_VERSION_LINE}"
         )
     endif()
 endif()
@@ -169,7 +178,11 @@ add_custom_command(
         "${GCOVR_EXECUTABLE}" --gcov-executable "${OISEAU_GCOV_EXECUTABLE}"
         --gcov-object-directory "${CMAKE_BINARY_DIR}" --delete --filter
         ${CMAKE_SOURCE_DIR}/src/ --filter ${CMAKE_SOURCE_DIR}/include/
-        --html-details -o ${COVERAGE_DIR}/index.html ${CMAKE_BINARY_DIR}
+        --html-details --html-theme github.dark-blue -o
+        ${COVERAGE_DIR}/index.html ${CMAKE_BINARY_DIR}
+    COMMAND
+        ${CMAKE_COMMAND} -E rename ${COVERAGE_DIR}/index.css
+        ${COVERAGE_DIR}/gcovr.css
     COMMAND
         ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/website/coverage/custom.css
         ${COVERAGE_DIR}/index.css
