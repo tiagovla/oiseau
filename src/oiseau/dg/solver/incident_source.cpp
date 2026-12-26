@@ -54,25 +54,30 @@ IncidentSource::IncidentSource(const Problem& problem, const Space& space,
     : m_incident(problem.tfsf()->incident) {
   const auto& region = problem.tfsf()->region;
   const auto dim = static_cast<std::size_t>(space.mesh().topology().dimension());
-  if (m_incident.dimension != 0 && m_incident.dimension != dim)
+  if (m_incident.dimension != 0 && m_incident.dimension != dim) {
     throw std::invalid_argument("TF/SF incident field dimension does not match the space");
+  }
   m_incident.dimension = dim;
-  if (m_incident.fields.empty() || !m_incident.evaluate)
+  if (m_incident.fields.empty() || !m_incident.evaluate) {
     throw std::invalid_argument("TF/SF requires incident fields and an evaluator");
-  if (!m_incident.background.empty() && m_incident.background.size() != m_incident.fields.size())
+  }
+  if (!m_incident.background.empty() && m_incident.background.size() != m_incident.fields.size()) {
     throw std::invalid_argument("Expected a background coefficient for each incident field");
+  }
   for (const auto& field : m_incident.fields) {
     const auto index = problem.equations().field_index(field);
-    if (std::ranges::contains(m_indices, index))
+    if (std::ranges::contains(m_indices, index)) {
       throw std::invalid_argument("Repeated TF/SF incident field");
+    }
     m_indices.push_back(index);
   }
 
   const auto cells = integration.cells();
   std::vector<bool> total(cells.size());
   for (const auto index : region.cells()) {
-    if (index >= cells.size() || !cells[index].has_group())
+    if (index >= cells.size() || !cells[index].has_group()) {
       throw std::invalid_argument("TF/SF cell is outside the DG space");
+    }
     total[index] = true;
   }
 
@@ -92,8 +97,9 @@ IncidentSource::IncidentSource(const Problem& problem, const Space& space,
         if (!parameter) continue;
         const double coefficient = materials.at(index)[*parameter];
         if (coefficient != materials.at(neighbor)[*parameter] ||
-            (!m_incident.background.empty() && coefficient != m_incident.background[i]))
+            (!m_incident.background.empty() && coefficient != m_incident.background[i])) {
           throw std::invalid_argument("Inconsistent TF/SF background material at interface");
+        }
       }
       m_patches.emplace(&face, Patch{.sign = total[index] ? 1.0 : -1.0,
                                      .points = sample_points(space, index, cell, face, nodal)});
@@ -110,8 +116,9 @@ void IncidentSource::correct(const Patch& patch, std::size_t sample, double time
   std::ranges::fill(values, std::numeric_limits<double>::quiet_NaN());
   m_incident.evaluate(time, point, values);
   for (const auto [i, field] : std::views::enumerate(m_indices)) {
-    if (!std::isfinite(values[i]))
+    if (!std::isfinite(values[i])) {
       throw std::invalid_argument("TF/SF incident field must supply finite values");
+    }
     exterior[field] += patch.sign * values[i];
   }
 }

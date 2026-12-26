@@ -65,8 +65,9 @@ Point point_at(const mesh::Geometry& geometry, std::size_t vertex) {
   }
   Point point{};
   for (std::size_t axis = 0; axis < dim; ++axis) point[axis] = coordinates[vertex * dim + axis];
-  if (std::ranges::any_of(point, [](double value) { return !std::isfinite(value); }))
+  if (std::ranges::any_of(point, [](double value) { return !std::isfinite(value); })) {
     throw std::invalid_argument("Face coordinates must be finite");
+  }
   return point;
 }
 
@@ -129,8 +130,9 @@ void match_edges(const Face& a, const Face& b, double tolerance) {
   const auto offset0 = subtract(b.vertices[0], a.vertices[0]);
   const auto offset1 = subtract(b.vertices[1], a.vertices[0]);
   if (length(cross(da, offset0)) > tolerance * length_a ||
-      length(cross(da, offset1)) > tolerance * length_a)
+      length(cross(da, offset1)) > tolerance * length_a) {
     return;
+  }
 
   // Project both endpoints onto the first edge, then intersect with its unit interval.
   const auto b0 = dot(offset0, da) / dot(da, da);
@@ -161,8 +163,9 @@ void validate_edge(const Face& face) {
     }
     start = interval[1];
   }
-  if (std::abs(start - 1.0) > geometric_epsilon)
+  if (std::abs(start - 1.0) > geometric_epsilon) {
     throw std::invalid_argument("Incomplete edge coverage");
+  }
 }
 
 std::vector<Point2> canonical_polygon(bool triangle) {
@@ -174,8 +177,9 @@ Point eval(const Face& face, Point2 uv) {
   if (face.curved()) return face.mapping->face_sample(face.reference_vertices, uv).point;
   const auto weights = detail::face_weights(face.vertices.size(), uv);
   Point result{};
-  for (std::size_t i = 0; i < face.vertices.size(); ++i)
+  for (std::size_t i = 0; i < face.vertices.size(); ++i) {
     result = add(result, scale(face.vertices[i], weights[i]));
+  }
   return result;
 }
 
@@ -288,8 +292,9 @@ std::vector<Point2> intersect_polygons(std::vector<Point2> subject, const std::v
 
 bool boxes_overlap(const Face& a, const Face& b, double tolerance) {
   for (std::size_t axis = 0; axis < 3; ++axis) {
-    if (a.high[axis] + tolerance < b.low[axis] || b.high[axis] + tolerance < a.low[axis])
+    if (a.high[axis] + tolerance < b.low[axis] || b.high[axis] + tolerance < a.low[axis]) {
       return false;
+    }
   }
   return true;
 }
@@ -312,8 +317,9 @@ bool match_child(const Face& parent, const Face& child, double tolerance) {
   const auto canonical = child.vertices.size() == 2 ? std::vector<Point2>{{-1, 0}, {1, 0}}
                                                     : canonical_polygon(child.triangle());
   const auto check = [&](Point2 a, Point2 b) {
-    if (distance(eval(parent, a), eval(child, b)) > tolerance)
+    if (distance(eval(parent, a), eval(child, b)) > tolerance) {
       throw std::invalid_argument("Incompatible curved DG faces");
+    }
   };
   for (std::size_t i = 0; i < projected.size(); ++i) {
     const auto j = (i + 1) % projected.size();
@@ -325,8 +331,9 @@ bool match_child(const Face& parent, const Face& child, double tolerance) {
   const auto parent_normal = parent.mapping->face_sample(parent.reference_vertices, mid).normal;
   const auto child_normal =
       child.mapping->face_sample(child.reference_vertices, centroid(canonical)).normal;
-  if (dot(parent_normal, child_normal) >= 0)
+  if (dot(parent_normal, child_normal) >= 0) {
     throw std::invalid_argument("Matched curved faces have cells on the same side");
+  }
   connect(parent, child, projected, canonical);
   return true;
 }
@@ -457,18 +464,20 @@ void Connectivity::match_geometric_faces(const Geometry& mappings) {
       if (!boxes_overlap(a, b, tolerance)) continue;
       if (a.curved() || b.curved()) {
         if (!match_child(a, b, tolerance)) match_child(b, a, tolerance);
-      } else if (dimension == 2)
+      } else if (dimension == 2) {
         match_edges(a, b, tolerance);
-      else
+      } else {
         match_surfaces(a, b, tolerance);
+      }
     }
   }
   for (const auto& face : candidates) {
     if (face.connection->mortars.empty()) continue;
-    if (dimension == 2)
+    if (dimension == 2) {
       validate_edge(face);
-    else
+    } else {
       validate_surface(face);
+    }
   }
 }
 

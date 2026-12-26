@@ -105,8 +105,9 @@ Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
       std::copy_n(element->r().data() + n * mapping.dimension(), mapping.dimension(),
                   reference.begin());
       const auto point = mapping.evaluate(reference).point;
-      for (std::size_t d = 0; d < geometry.dim(); ++d)
+      for (std::size_t d = 0; d < geometry.dim(); ++d) {
         group.nodes(row, n, d) = d < mapping.dimension() ? point[d] : 0.0;
+      }
     }
     group.cell_indices.push_back(cell.mesh_index);
   }

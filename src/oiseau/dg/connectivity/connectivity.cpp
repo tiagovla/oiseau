@@ -132,10 +132,11 @@ Connectivity::Connectivity(const mesh::Mesh& mesh, FaceMatching matching, const 
     }
   }
   if (matching == FaceMatching::Geometric && dimension > 1) {
-    if (geometry)
+    if (geometry) {
       match_geometric_faces(*geometry);
-    else
+    } else {
       match_geometric_faces(Geometry(mesh));
+    }
   }
 }
 

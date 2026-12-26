@@ -314,8 +314,9 @@ std::vector<Point> ordered_corners(const ReferenceOperators& reference, std::siz
                                    const FacePermutation& permutation) {
   const auto& indices = reference.faces[face];
   std::vector<Point> points(indices.size());
-  for (std::size_t i = 0; i < indices.size(); ++i)
+  for (std::size_t i = 0; i < indices.size(); ++i) {
     points[i] = reference.vertices[indices[permutation[i]]];
+  }
   return points;
 }
 
@@ -392,9 +393,10 @@ class FaceRuleBuilder {
         const auto vertices =
             ordered_corners(m_references[group_index], face_index, interior_permutation);
         std::vector<Point> other;
-        if (remote && geometry_order > 1)
+        if (remote && geometry_order > 1) {
           other = ordered_corners(m_references[neighbor_group], connection.exact->neighbor_face,
                                   exterior_permutation);
+        }
         set_surface_rule(face_rule, cell_rule, geometry, vertices, remote, other);
         continue;
       }

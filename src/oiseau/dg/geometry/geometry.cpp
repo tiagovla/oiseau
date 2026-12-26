@@ -261,8 +261,9 @@ std::vector<ReferenceFaceGeometry> make_reference_faces(mesh::CellType cell_type
 ReferenceCellGeometry make_reference_geometry(mesh::CellType cell_type, std::size_t vertex_count,
                                               std::size_t dimension) {
   const auto corners = reference_corners(cell_type);
-  if (corners.size() != vertex_count)
+  if (corners.size() != vertex_count) {
     throw std::invalid_argument("Cell connectivity does not match its cell type");
+  }
   std::vector<Point> reference_points;
   for (const auto& corner : corners) {
     auto& point = reference_points.emplace_back(Point::from_shape({dimension}));
@@ -351,8 +352,9 @@ Geometry::CellGeometry::Evaluation evaluate_polynomial(const Geometry::CellGeome
   }
   for (std::size_t d = 0; d < dim; ++d) result.point[d] += nodes.front()[d];
   result.determinant = xt::linalg::det(jac);
-  if (is_degenerate(jac, result.determinant))
+  if (is_degenerate(jac, result.determinant)) {
     throw std::invalid_argument("Degenerate cell mapping");
+  }
   result.jacobian = padded_matrix(jac, dim);
   result.inverse_jacobian = padded_matrix(xt::linalg::inv(jac), dim);
   return result;
@@ -412,8 +414,9 @@ void validate_mapping(const Geometry::CellGeometry& cell) {
       }
     }
     if (std::ranges::min(coefficients) >
-        100 * std::numeric_limits<double>::epsilon() * std::pow(scale, dim))
+        100 * std::numeric_limits<double>::epsilon() * std::pow(scale, dim)) {
       return;
+    }
     // Conservatively reject cells whose sign remains unresolved after subdivision.
     if (depth == 12) throw std::invalid_argument("Cannot certify cell Jacobian sign");
     const auto axis = depth % dim;
@@ -485,8 +488,9 @@ struct Geometry::Builder {
     cell.m_is_affine = is_affine;
     if (!is_affine) return cell;
     cell.m_determinant = xt::linalg::det(jacobian);
-    if (is_degenerate(jacobian, cell.m_determinant))
+    if (is_degenerate(jacobian, cell.m_determinant)) {
       throw std::invalid_argument("Cell vertices define a degenerate element");
+    }
     cell.m_jacobian = padded_matrix(jacobian, dimension);
     cell.m_inverse_jacobian = padded_matrix(xt::linalg::inv(jacobian), dimension);
     cell.m_faces.reserve(reference.faces.size());
@@ -548,14 +552,16 @@ Geometry::Geometry(const mesh::Mesh& mesh) : m_mesh(mesh) {
           point_array(physical_vertex(geometry, mesh_vertices[anchor], dimension));
     } else {
       const auto store = [&](const auto& nodes) {
-        for (auto index : nodes)
+        for (auto index : nodes) {
           mapping.m_geometry_nodes.push_back(
               point_array(physical_vertex(geometry, index, dimension)));
+        }
       };
-      if (order > 1)
+      if (order > 1) {
         store(cell_nodes[cell_index]);
-      else
+      } else {
         store(reference_ordered_vertices(cell_type, mesh_vertices));
+      }
       const auto center = mapping.evaluate(mapping.reference_center());
       mapping.m_jacobian = center.jacobian;
       mapping.m_inverse_jacobian = center.inverse_jacobian;
@@ -570,8 +576,9 @@ Geometry::Geometry(const mesh::Mesh& mesh) : m_mesh(mesh) {
 Geometry::CellGeometry::Evaluation Geometry::CellGeometry::evaluate(
     const std::array<double, 3>& reference) const {
   if (std::ranges::any_of(std::span(reference).first(m_dimension),
-                          [](double x) { return !std::isfinite(x); }))
+                          [](double x) { return !std::isfinite(x); })) {
     throw std::invalid_argument("Reference coordinates must be finite");
+  }
   if (!m_is_affine) return evaluate_polynomial(*this, m_geometry_nodes, reference);
 
   Evaluation output{.point = m_physical_origin,
@@ -611,12 +618,14 @@ Geometry::CellGeometry::FaceSample Geometry::CellGeometry::face_sample(
   // Nanson's formula, oriented in reference space to include reversed cells.
   for (std::size_t j = 0; j < m_dimension; ++j) {
     orientation += area[j] * (point[j] - center[j]);
-    for (std::size_t i = 0; i < m_dimension; ++i)
+    for (std::size_t i = 0; i < m_dimension; ++i) {
       normal[i] += metrics.inverse_jacobian[3 * j + i] * area[j];
+    }
   }
   const auto length = std::hypot(normal[0], normal[1], normal[2]);
-  if (!std::isfinite(length) || length == 0 || orientation == 0)
+  if (!std::isfinite(length) || length == 0 || orientation == 0) {
     throw std::invalid_argument("Invalid DG surface mapping");
+  }
   const auto signed_length = std::copysign(length, orientation);
   std::ranges::transform(normal, normal.begin(), [=](double x) { return x / signed_length; });
   return {

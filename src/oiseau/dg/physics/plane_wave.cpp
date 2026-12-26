@@ -82,11 +82,13 @@ IncidentField make_wave(const auto& wave, std::vector<Field> fields, std::size_t
               [direction = wave.direction, origin = wave.origin, speed, waveform = wave.waveform,
                scale = amplitudes(impedance)](double time, std::span<const double> point,
                                               std::span<double> values) {
-                if (point.size() != direction.size() || values.size() != scale.size())
+                if (point.size() != direction.size() || values.size() != scale.size()) {
                   throw std::invalid_argument("Plane-wave evaluation dimension does not match");
+                }
                 double distance = 0.0;
-                for (std::size_t i = 0; i < direction.size(); ++i)
+                for (std::size_t i = 0; i < direction.size(); ++i) {
                   distance += direction[i] * (point[i] - origin[i]);
+                }
                 const double sample = waveform(time - distance / speed);
                 std::ranges::transform(scale, values.begin(), [=](double a) { return a * sample; });
               },
@@ -107,8 +109,9 @@ std::function<double(double)> gaussian(const GaussianParameters& pulse) {
 }
 
 std::function<double(double)> modulated_gaussian(const ModulatedGaussianParameters& pulse) {
-  if (!std::isfinite(pulse.frequency) || pulse.frequency < 0.0)
+  if (!std::isfinite(pulse.frequency) || pulse.frequency < 0.0) {
     throw std::invalid_argument("Gaussian carrier frequency must be finite and nonnegative");
+  }
   return [envelope = gaussian({.center = pulse.center, .width = pulse.width}),
           frequency = pulse.frequency, center = pulse.center](double time) {
     return envelope(time) * std::cos(2.0 * std::numbers::pi * frequency * (time - center));
@@ -139,8 +142,9 @@ IncidentField plane_wave_3d(const PlaneWave3D& wave) {
   const auto& p = wave.polarization;
   if (!std::ranges::all_of(p, [](double x) { return std::isfinite(x); }) ||
       std::abs(norm(p) - 1.0) > unit_tolerance ||
-      std::abs(std::inner_product(d.begin(), d.end(), p.begin(), 0.0)) > unit_tolerance)
+      std::abs(std::inner_product(d.begin(), d.end(), p.begin(), 0.0)) > unit_tolerance) {
     throw std::invalid_argument("Plane-wave polarization must be a transverse unit vector");
+  }
   const auto& [ex, ey, ez] = wave.electric;
   const auto& [hx, hy, hz] = wave.magnetic;
   return make_wave(wave, {ex, ey, ez, hx, hy, hz}, 3, [&](double z) {
