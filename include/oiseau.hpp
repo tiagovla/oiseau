@@ -22,6 +22,7 @@
 #include "oiseau/dg/quadrature_rule.hpp"
 #include "oiseau/dg/solver/linear_dg.hpp"
 #include "oiseau/dg/space.hpp"
+#include "oiseau/dg/tensor.hpp"
 #include "oiseau/dg/tfsf.hpp"
 #include "oiseau/io/gmsh.hpp"
 #include "oiseau/mesh/cell.hpp"

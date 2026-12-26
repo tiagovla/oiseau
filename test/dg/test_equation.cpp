@@ -15,6 +15,7 @@
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/tensor.hpp"
 
 namespace oiseau {
 namespace {
@@ -55,6 +56,16 @@ TEST(test_dg_equation, tm_maxwell_flux_matrices_follow_declared_field_order) {
                        expected_y[row][column]);
     }
   }
+}
+
+TEST(test_dg_material, rejects_invalid_material_tensors) {
+  const auto inf = std::numeric_limits<double>::infinity();
+  EXPECT_THROW((dg::Tensor<2>{{1., 0.}}), std::invalid_argument);
+  EXPECT_THROW((dg::Tensor<2>{{1.}, {0., 1.}}), std::invalid_argument);
+  EXPECT_THROW((dg::Tensor<2>{{1., 0.}, {1., 1.}}), std::invalid_argument);
+  EXPECT_THROW((dg::Tensor<2>{{1., inf}, {inf, 1.}}), std::invalid_argument);
+  EXPECT_THROW((dg::Tensor<2>{{1., 1.}, {1., 1.}}), std::invalid_argument);
+  EXPECT_THROW((dg::Tensor<3>{{1., 0., 0.}, {0., 1., 2.}, {0., 2., 1.}}), std::invalid_argument);
 }
 
 TEST(test_dg_equation, maps_equations_to_fields_when_equation_order_differs) {
