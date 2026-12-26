@@ -39,28 +39,28 @@ struct Pole : ADE {
 };
 
 /// @brief Vacuum permittivity in F/m (CODATA 2022).
-inline constexpr double vacuum_permittivity = 8.8541878188e-12;
+inline constexpr double VACUUM_PERMITTIVITY = 8.8541878188e-12;
 
 /** @brief Parameters of a single electric Lorentz pole. */
 struct LorentzParameters {
   double omega0{};                        ///< Resonant angular frequency in rad/s.
   double delta{};                         ///< Half the damping coefficient in inverse seconds.
   double delta_epsilon{};                 ///< Relative permittivity increment.
-  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+  double epsilon0 = VACUUM_PERMITTIVITY;  ///< Reference permittivity in F/m.
 };
 
 /** @brief Parameters of a single electric Debye pole. */
 struct DebyeParameters {
   double delta_epsilon{};                 ///< Relative permittivity increment.
   double tau{};                           ///< Relaxation time in seconds.
-  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+  double epsilon0 = VACUUM_PERMITTIVITY;  ///< Reference permittivity in F/m.
 };
 
 /** @brief Parameters of a single electric Drude pole. */
 struct DrudeParameters {
   double omega_p{};                       ///< Plasma angular frequency in rad/s.
   double gamma{};                         ///< Collision rate in inverse seconds.
-  double epsilon0 = vacuum_permittivity;  ///< Reference permittivity in F/m.
+  double epsilon0 = VACUUM_PERMITTIVITY;  ///< Reference permittivity in F/m.
 };
 
 /** @brief Parameters of one complex-conjugate dispersion pole pair. */

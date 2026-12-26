@@ -19,7 +19,7 @@
 
 namespace oiseau::dg::physics {
 namespace {
-constexpr double unit_tolerance = 1e-10;
+constexpr double UNIT_TOLERANCE = 1e-10;
 
 template <std::size_t D>
 double norm(const std::array<double, D>& value) {
@@ -32,7 +32,7 @@ template <std::size_t D>
 void validate_geometry(const std::array<double, D>& direction,
                        const std::array<double, D>& origin) {
   if (!std::ranges::all_of(direction, [](double x) { return std::isfinite(x); }) ||
-      std::abs(norm(direction) - 1.0) > unit_tolerance) {
+      std::abs(norm(direction) - 1.0) > UNIT_TOLERANCE) {
     throw std::invalid_argument("Plane-wave direction must be a finite unit vector");
   }
   if (!std::ranges::all_of(origin, [](double x) { return std::isfinite(x); })) {
@@ -141,8 +141,8 @@ IncidentField plane_wave_3d(const PlaneWave3D& wave) {
   const auto& d = wave.direction;
   const auto& p = wave.polarization;
   if (!std::ranges::all_of(p, [](double x) { return std::isfinite(x); }) ||
-      std::abs(norm(p) - 1.0) > unit_tolerance ||
-      std::abs(std::inner_product(d.begin(), d.end(), p.begin(), 0.0)) > unit_tolerance) {
+      std::abs(norm(p) - 1.0) > UNIT_TOLERANCE ||
+      std::abs(std::inner_product(d.begin(), d.end(), p.begin(), 0.0)) > UNIT_TOLERANCE) {
     throw std::invalid_argument("Plane-wave polarization must be a transverse unit vector");
   }
   const auto& [ex, ey, ez] = wave.electric;

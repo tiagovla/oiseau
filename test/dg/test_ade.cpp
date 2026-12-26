@@ -274,7 +274,7 @@ TEST(test_ade, debye_relaxation_preserves_displacement_in_si_units) {
   const Field e{"E"};
   const Parameter eps{"epsilon"};
   Problem problem(EquationSystem({e}, {eps * dt(e) == 0. * e}));
-  problem.material({{eps, 2. * physics::vacuum_permittivity}});
+  problem.material({{eps, 2. * physics::VACUUM_PERMITTIVITY}});
   problem.add(grid.region("glass"), physics::debye(e, {.delta_epsilon = 2., .tau = 0.5}));
   const DG solver(space, problem, {.flux = DG::rusanov([](const auto&) { return 0.; })});
   auto state = solver.initial_state(e, [](double) { return 1.; });
@@ -282,7 +282,7 @@ TEST(test_ade, debye_relaxation_preserves_displacement_in_si_units) {
   time::run(rk, solver, state, 0., 1. / 256., 256);
   // D = 2 epsilon0 E + P is constant and E relaxes to 1/2 at rate 4.
   EXPECT_NEAR(state.groups[0](1, 0, 0), (1. + std::exp(-4.)) / 2., 1e-10);
-  EXPECT_NEAR(state.auxiliary[0](0, 0, 0) / physics::vacuum_permittivity, 1. - std::exp(-4.),
+  EXPECT_NEAR(state.auxiliary[0](0, 0, 0) / physics::VACUUM_PERMITTIVITY, 1. - std::exp(-4.),
               1e-10);
   EXPECT_DOUBLE_EQ(state.groups[0](0, 0, 0), 1.);
 }

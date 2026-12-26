@@ -24,7 +24,7 @@ namespace oiseau::dg {
 namespace {
 using Solver = solver::LinearDG1D;
 using Complex = std::complex<double>;
-constexpr Complex j{0., 1.};
+constexpr Complex J{0., 1.};
 
 mesh::Mesh line(std::size_t cells, double lower, double upper) {
   const auto interval = mesh::get_cell_type(mesh::CellKind::Interval);
@@ -106,17 +106,17 @@ TEST(test_dispersion, factories_reproduce_frequency_domain_susceptibility) {
   constexpr double lorentz_strength = 1.7;
   const Complex lorentz_chi =
       lorentz_strength * lorentz_frequency * lorentz_frequency /
-      (lorentz_frequency * lorentz_frequency - omega * omega + j * 2. * lorentz_damping * omega);
+      (lorentz_frequency * lorentz_frequency - omega * omega + J * 2. * lorentz_damping * omega);
   check_harmonic_response(electric,
                           physics::lorentz(electric, {.omega0 = lorentz_frequency,
                                                       .delta = lorentz_damping,
                                                       .delta_epsilon = lorentz_strength,
                                                       .epsilon0 = 1.}),
-                          omega, {lorentz_chi, j * omega * lorentz_chi}, "Lorentz");
+                          omega, {lorentz_chi, J * omega * lorentz_chi}, "Lorentz");
 
   constexpr double debye_strength = 1.3;
   constexpr double debye_time = 0.4;
-  const Complex debye_chi = debye_strength / (1. + j * omega * debye_time);
+  const Complex debye_chi = debye_strength / (1. + J * omega * debye_time);
   check_harmonic_response(
       electric,
       physics::debye(electric,
@@ -126,12 +126,12 @@ TEST(test_dispersion, factories_reproduce_frequency_domain_susceptibility) {
   constexpr double plasma_frequency = 2.7;
   constexpr double collision_rate = 0.8;
   const Complex drude_chi =
-      plasma_frequency * plasma_frequency / (-omega * omega + j * collision_rate * omega);
+      plasma_frequency * plasma_frequency / (-omega * omega + J * collision_rate * omega);
   check_harmonic_response(
       electric,
       physics::drude(electric,
                      {.omega_p = plasma_frequency, .gamma = collision_rate, .epsilon0 = 1.}),
-      omega, {j * omega * drude_chi}, "Drude");
+      omega, {J * omega * drude_chi}, "Drude");
 }
 
 TEST(test_dispersion, conjugate_pair_reproduces_complex_susceptibility) {
@@ -145,12 +145,12 @@ TEST(test_dispersion, conjugate_pair_reproduces_complex_susceptibility) {
   EXPECT_TRUE(pole.response.same_as(pole.fields[0]));
 
   const Complex positive_frequency =
-      parameters.scale * parameters.residue / (j * omega - parameters.pole);
+      parameters.scale * parameters.residue / (J * omega - parameters.pole);
   const Complex conjugate_frequency =
-      parameters.scale * std::conj(parameters.residue) / (j * omega - std::conj(parameters.pole));
+      parameters.scale * std::conj(parameters.residue) / (J * omega - std::conj(parameters.pole));
   check_harmonic_response(
       electric, pole, omega,
-      {positive_frequency + conjugate_frequency, -j * (positive_frequency - conjugate_frequency)},
+      {positive_frequency + conjugate_frequency, -J * (positive_frequency - conjugate_frequency)},
       "conjugate pair");
 }
 
@@ -257,7 +257,7 @@ TEST(test_dispersion, lorentz_pulse_reflection_matches_dispersive_fresnel_coeffi
       const double time = static_cast<double>(i) * time_step;
       if (time < start || time > finish) continue;
       const double endpoint_weight = (i == 0 || i == step_count) ? 0.5 : 1.;
-      result += endpoint_weight * trace[i] * std::exp(-j * omega * time);
+      result += endpoint_weight * trace[i] * std::exp(-J * omega * time);
     }
     return result * time_step;
   };
@@ -266,12 +266,12 @@ TEST(test_dispersion, lorentz_pulse_reflection_matches_dispersive_fresnel_coeffi
   ASSERT_GT(std::abs(incident), 1e-3);
   // Undo the round-trip phase delay between the probe and interface at unit wave speed.
   const Complex measured =
-      reflected / incident * std::exp(j * 2. * omega * (interface_x - probe_x));
+      reflected / incident * std::exp(J * 2. * omega * (interface_x - probe_x));
 
   // With exp(j omega t), this passive pole has negative imaginary susceptibility.
   // E reflection at normal incidence is (n_1 - n_2)/(n_1 + n_2).
   const Complex susceptibility =
-      strength * omega0 * omega0 / (omega0 * omega0 - omega * omega + j * 2. * damping * omega);
+      strength * omega0 * omega0 / (omega0 * omega0 - omega * omega + J * 2. * damping * omega);
   const Complex refractive_index = std::sqrt(Complex(1., 0.) + susceptibility);
   const Complex fresnel =
       (Complex(1., 0.) - refractive_index) / (Complex(1., 0.) + refractive_index);
