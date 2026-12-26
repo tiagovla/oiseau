@@ -46,17 +46,17 @@ struct type_caster<E> {
 
 namespace plt {
 
-class scoped_interpreter {
+class ScopedInterpreter {
  public:
-  NB_INLINE scoped_interpreter() {
+  NB_INLINE ScopedInterpreter() {
     // Register nanobind state in the calling binary as well as the plotting library.
     if (!py::register_module(initialize())) fail_initialization();
   }
-  ~scoped_interpreter();
+  ~ScopedInterpreter();
 
-  scoped_interpreter(const scoped_interpreter&) = delete;
-  scoped_interpreter& operator=(const scoped_interpreter&) = delete;
-  scoped_interpreter(scoped_interpreter&& other) noexcept
+  ScopedInterpreter(const ScopedInterpreter&) = delete;
+  ScopedInterpreter& operator=(const ScopedInterpreter&) = delete;
+  ScopedInterpreter(ScopedInterpreter&& other) noexcept
       : m_active(std::exchange(other.m_active, false)) {}
 
  private:

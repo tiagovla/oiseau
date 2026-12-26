@@ -25,7 +25,7 @@ using namespace oiseau::io;
 using namespace oiseau::mesh;
 
 int main() {
-  plt::scoped_interpreter guard{};
+  plt::ScopedInterpreter guard{};
 
   Mesh mesh = gmsh_read_from_path("demo/meshes/mesh.msh");
 

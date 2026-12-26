@@ -19,7 +19,7 @@ NB_MODULE(_oiseau_plotting, module) { (void)module; }
 
 namespace plt {
 
-py::module_ scoped_interpreter::initialize() {
+py::module_ ScopedInterpreter::initialize() {
   if (Py_IsInitialized()) throw std::runtime_error("The Python interpreter is already running");
 
   // Importing a built-in module initializes nanobind in the embedded interpreter.
@@ -40,13 +40,13 @@ py::module_ scoped_interpreter::initialize() {
   return module;
 }
 
-void scoped_interpreter::fail_initialization() {
+void ScopedInterpreter::fail_initialization() {
   PyErr_Print();
   Py_FinalizeEx();
   throw std::runtime_error("Could not initialize the plotting module");
 }
 
-scoped_interpreter::~scoped_interpreter() {
+ScopedInterpreter::~ScopedInterpreter() {
   if (m_active) Py_FinalizeEx();
 }
 
