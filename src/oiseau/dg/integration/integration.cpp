@@ -47,10 +47,10 @@ namespace detail {
 using Matrix = Integration::Matrix;
 using Point = std::array<double, 3>;
 
-constexpr FacePermutation identity_permutation{0, 1, 2, 3};
-constexpr std::array canonical_face_kinds{mesh::CellKind::Point, mesh::CellKind::Interval,
+constexpr FacePermutation IDENTITY_PERMUTATION{0, 1, 2, 3};
+constexpr std::array CANONICAL_FACE_KINDS{mesh::CellKind::Point, mesh::CellKind::Interval,
                                           mesh::CellKind::Triangle, mesh::CellKind::Quadrilateral};
-constexpr std::array canonical_face_measures{1.0, 2.0, 2.0, 4.0};
+constexpr std::array CANONICAL_FACE_MEASURES{1.0, 2.0, 2.0, 4.0};
 
 struct ReferenceOperators {
   std::shared_ptr<nodal::RefElement> element;
@@ -100,7 +100,7 @@ FacePermutation face_permutation(std::span<const std::size_t> neighbor_positions
     throw std::logic_error("Integration face permutation has the wrong size");
   }
 
-  FacePermutation permutation = identity_permutation;
+  FacePermutation permutation = IDENTITY_PERMUTATION;
   std::array<bool, 4> seen{};
   for (std::size_t i = 0; i < corners; ++i) {
     const auto position = neighbor_positions[i];
@@ -207,14 +207,14 @@ void set_volume_rule(Integration::CellRule& cell, const ReferenceOperators& refe
 }
 
 FacePermutation inverse_face_permutation(const FacePermutation& permutation, std::size_t corners) {
-  auto inverse = identity_permutation;
+  auto inverse = IDENTITY_PERMUTATION;
   for (std::size_t corner = 0; corner < corners; ++corner) {
     inverse[permutation[corner]] = corner;
   }
   return inverse;
 }
 
-constexpr double node_tolerance = 1e-10;
+constexpr double NODE_TOLERANCE = 1e-10;
 
 double dot(const Point& a, const Point& b) {
   return std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
@@ -253,7 +253,7 @@ std::vector<double> project_face_coordinates(const ReferenceOperators& reference
       residual[reference_axis] =
           offset[reference_axis] - u * edge_u[reference_axis] - v * edge_v[reference_axis];
     }
-    if (dot(residual, residual) > node_tolerance * node_tolerance) continue;
+    if (dot(residual, residual) > NODE_TOLERANCE * NODE_TOLERANCE) continue;
     coordinates.push_back(2.0 * u - 1.0);
     if (dimension == 3) coordinates.push_back(2.0 * v - 1.0);
   }
@@ -282,7 +282,7 @@ std::vector<std::size_t> matching_volume_nodes(const Matrix& points, const Matri
       const auto* target = points.data() + q * dimension;
       const auto* candidate = volume_nodes.data() + node * dimension;
       if (std::equal(target, target + dimension, candidate,
-                     [](double a, double b) { return std::abs(a - b) <= node_tolerance; })) {
+                     [](double a, double b) { return std::abs(a - b) <= NODE_TOLERANCE; })) {
         break;
       }
     }
@@ -302,7 +302,7 @@ std::vector<Point> patch_vertices(const ReferenceOperators& reference, std::size
     std::copy_n(coordinates[i].begin(), dimension - 1, nodes.data() + i * (dimension - 1));
   }
   const auto points = face_points(reference.vertices, reference.faces[face], dimension,
-                                  identity_permutation, nodes);
+                                  IDENTITY_PERMUTATION, nodes);
   std::vector<Point> vertices(coordinates.size());
   for (std::size_t i = 0; i < vertices.size(); ++i) {
     std::copy_n(points.data() + i * dimension, dimension, vertices[i].begin());
@@ -358,8 +358,8 @@ class FaceRuleBuilder {
       const auto corners = local_faces[face_index].size();
       auto neighbor_group = group_index;
       auto quadrature_order = m_groups[group_index].order;
-      auto interior_permutation = identity_permutation;
-      auto exterior_permutation = identity_permutation;
+      auto interior_permutation = IDENTITY_PERMUTATION;
+      auto exterior_permutation = IDENTITY_PERMUTATION;
       if (connection.exact) {
         const auto& exact = *connection.exact;
         face_rule.neighbor_cell = exact.neighbor_cell;
@@ -403,13 +403,13 @@ class FaceRuleBuilder {
 
       const auto& face_geometry = geometry.faces()[face_index];
       face_rule.m_outward_normal = face_geometry.outward_normal;
-      face_rule.m_weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
+      face_rule.m_weight_scale = face_geometry.measure / CANONICAL_FACE_MEASURES[corners - 1];
       face_rule.m_lift_scale = face_rule.m_weight_scale / cell_rule.volume_jacobian;
       if (remote && !remote->is_affine()) continue;
       // Space groups are keyed by cell type and polynomial order.
       if (group_index != neighbor_group) continue;
       const auto neighbor_face =
-          connection.exact ? connection.exact->neighbor_face : Connectivity::no_neighbor;
+          connection.exact ? connection.exact->neighbor_face : Connectivity::NO_NEIGHBOR;
       set_nodal_face_rules(face_rule, group_index, face_index, neighbor_face, interior_permutation,
                            exterior_permutation);
     }
@@ -432,13 +432,13 @@ class FaceRuleBuilder {
       if (neighbor && (geometry.order() > 1 || neighbor->order() > 1)) {
         const auto remote = neighbor->face_sample(other, uv);
         const auto scale = std::max(sample.measure, remote.measure);
-        if (std::abs(sample.measure - remote.measure) > node_tolerance * scale) {
+        if (std::abs(sample.measure - remote.measure) > NODE_TOLERANCE * scale) {
           throw std::invalid_argument("Curved interface surface Jacobians disagree");
         }
         for (std::size_t d = 0; d < geometry.dimension(); ++d) {
-          const auto tolerance = node_tolerance * std::max(1.0, std::abs(sample.point[d]));
+          const auto tolerance = NODE_TOLERANCE * std::max(1.0, std::abs(sample.point[d]));
           if (std::abs(sample.point[d] - remote.point[d]) > tolerance ||
-              std::abs(sample.normal[d] + remote.normal[d]) > node_tolerance) {
+              std::abs(sample.normal[d] + remote.normal[d]) > NODE_TOLERANCE) {
             throw std::invalid_argument("Incompatible curved interface geometry");
           }
         }
@@ -466,7 +466,7 @@ class FaceRuleBuilder {
       for (std::size_t i = 0; i < patch.size(); ++i) {
         const auto& a = patch[i];
         const auto& b = patch[(i + 1) % patch.size()];
-        if (std::abs(a[0] - b[0]) > node_tolerance && std::abs(a[1] - b[1]) > node_tolerance) {
+        if (std::abs(a[0] - b[0]) > NODE_TOLERANCE && std::abs(a[1] - b[1]) > NODE_TOLERANCE) {
           return 2U * order;
         }
       }
@@ -477,13 +477,13 @@ class FaceRuleBuilder {
         std::max(geometry.order(), neighbor_geometry.order()) - 1 +
         std::max(trace_order(cell.group_index, face_index, mortar.interior),
                  trace_order(neighbor.group_index, mortar.neighbor_face, mortar.exterior));
-    const auto kind = canonical_face_kinds.at(vertices.size() - 1);
+    const auto kind = CANONICAL_FACE_KINDS.at(vertices.size() - 1);
     const auto quadrature =
         std::make_shared<const QuadratureRule>(make_face_quadrature(kind, order));
     const auto build = [&](const ReferenceOperators& reference, const std::vector<Point>& corners) {
       constexpr std::array indices{0, 1, 2, 3};
       auto points = face_points(corners, std::span(indices).first(corners.size()), m_dimension,
-                                identity_permutation, quadrature->nodes);
+                                IDENTITY_PERMUTATION, quadrature->nodes);
       return build_reference(reference, quadrature, std::move(points));
     };
     auto& face = cell.m_face_rules.emplace_back();
@@ -516,7 +516,7 @@ class FaceRuleBuilder {
                                                           const FacePermutation& permutation) {
     const auto& reference = m_references[group_index];
     const auto& vertices = reference.faces.at(face_index);
-    const auto face_kind = canonical_face_kinds.at(vertices.size() - 1);
+    const auto face_kind = CANONICAL_FACE_KINDS.at(vertices.size() - 1);
     const auto face_order = face_kind == mesh::CellKind::Point ? 0U : order;
     const FaceKey key{group_index, face_index, face_order, permutation};
     if (const auto found = m_face_rules.find(key); found != m_face_rules.end()) {
@@ -569,7 +569,7 @@ class FaceRuleBuilder {
     if (nodes.empty()) return {};
 
     const auto reference_face_rule =
-        face_reference(group_index, face_index, m_groups[group_index].order, identity_permutation);
+        face_reference(group_index, face_index, m_groups[group_index].order, IDENTITY_PERMUTATION);
     Matrix face_node_trace =
         Matrix::from_shape({reference_face_rule->trace.shape()[0], nodes.size()});
     for (std::size_t q = 0; q < face_node_trace.shape()[0]; ++q) {

@@ -32,7 +32,7 @@ enum class FaceMatching { VertexIds, Geometric };
 class Connectivity {
  public:
   /** @brief Sentinel for missing neighbor cell and face indices. */
-  static constexpr std::size_t no_neighbor = std::numeric_limits<std::size_t>::max();
+  static constexpr std::size_t NO_NEIGHBOR = std::numeric_limits<std::size_t>::max();
 
   /** @brief Adjacency of one local face, including all its mortar patches. */
   struct FaceConnection {
@@ -42,16 +42,16 @@ class Connectivity {
      * A triangle has reference corners (-1,-1), (1,-1), (-1,1). A square spans [-1,1]^2.
      */
     struct Mortar {
-      std::size_t neighbor_cell = no_neighbor;
-      std::size_t neighbor_face = no_neighbor;
+      std::size_t neighbor_cell = NO_NEIGHBOR;
+      std::size_t neighbor_face = NO_NEIGHBOR;
       std::vector<std::array<double, 2>> interior;
       std::vector<std::array<double, 2>> exterior;
     };
 
     /** @brief A whole face shared by vertex identity. */
     struct ExactMatch {
-      std::size_t neighbor_cell = no_neighbor;
-      std::size_t neighbor_face = no_neighbor;
+      std::size_t neighbor_cell = NO_NEIGHBOR;
+      std::size_t neighbor_face = NO_NEIGHBOR;
       /** @brief Position of each local face vertex in the neighbor's face ordering. */
       std::vector<std::size_t> vertex_permutation;
     };

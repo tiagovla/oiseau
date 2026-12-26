@@ -105,8 +105,8 @@ class Integration {
   struct FaceRule {
     /** @brief Parent face in the cell type's local order. */
     std::size_t local_face = 0;
-    /** @brief Mesh index of the neighbor cell, or Connectivity::no_neighbor on a boundary. */
-    std::size_t neighbor_cell = Connectivity::no_neighbor;
+    /** @brief Mesh index of the neighbor cell, or Connectivity::NO_NEIGHBOR on a boundary. */
+    std::size_t neighbor_cell = Connectivity::NO_NEIGHBOR;
     /** @brief Interior reference face rule for the local cell. */
     std::shared_ptr<const ReferenceFaceRule> interior;
     /**
@@ -147,7 +147,7 @@ class Integration {
     }
 
     /** @return True if the face has no neighbor cell. */
-    bool is_boundary() const { return neighbor_cell == Connectivity::no_neighbor; }
+    bool is_boundary() const { return neighbor_cell == Connectivity::NO_NEIGHBOR; }
 
    private:
     friend class detail::FaceRuleBuilder;
@@ -170,8 +170,8 @@ class Integration {
 
   /** @brief Volume and face integration data for one mesh cell. */
   struct CellRule {
-    /** @brief Index of the Space group, or Connectivity::no_neighbor for an inactive cell. */
-    std::size_t group_index = Connectivity::no_neighbor;
+    /** @brief Index of the Space group, or Connectivity::NO_NEIGHBOR for an inactive cell. */
+    std::size_t group_index = Connectivity::NO_NEIGHBOR;
     /** @brief Index of this cell within its Space group. */
     std::size_t group_cell_index = 0;
     /** @brief Shared reference volume operators, or @c nullptr for an inactive cell. */
@@ -184,7 +184,7 @@ class Integration {
     std::array<double, 9> inverse_jacobian{};
 
     /** @return True if the cell belongs to a Space element group. */
-    bool has_group() const { return group_index != Connectivity::no_neighbor; }
+    bool has_group() const { return group_index != Connectivity::NO_NEIGHBOR; }
     /** @return Number of parent faces before subdivision into mortars. */
     std::size_t local_face_count() const {
       return m_face_rules.empty() ? 0 : m_face_rules.back().local_face + 1;

@@ -28,7 +28,7 @@ using Point = std::array<double, 3>;
 using Point2 = std::array<double, 2>;
 using Connection = Connectivity::FaceConnection;
 
-constexpr double geometric_epsilon = 1e-10;
+constexpr double GEOMETRIC_EPSILON = 1e-10;
 
 Point add(Point a, const Point& b) {
   for (std::size_t i = 0; i < 3; ++i) a[i] += b[i];
@@ -158,12 +158,12 @@ void validate_edge(const Face& face) {
   std::ranges::sort(intervals);
   double start = -1.0;
   for (const auto& interval : intervals) {
-    if (std::abs(interval[0] - start) > geometric_epsilon) {
+    if (std::abs(interval[0] - start) > GEOMETRIC_EPSILON) {
       throw std::invalid_argument("Nonconforming edge has a gap or overlap");
     }
     start = interval[1];
   }
-  if (std::abs(start - 1.0) > geometric_epsilon) {
+  if (std::abs(start - 1.0) > GEOMETRIC_EPSILON) {
     throw std::invalid_argument("Incomplete edge coverage");
   }
 }
@@ -347,8 +347,8 @@ void match_surfaces(const Face& a, const Face& b, double tolerance) {
     projected.push_back(uv);
   }
   const auto overlap =
-      intersect_polygons(canonical_polygon(a.triangle()), projected, geometric_epsilon);
-  if (overlap.size() < 3 || std::abs(signed_area(overlap)) <= geometric_epsilon) return;
+      intersect_polygons(canonical_polygon(a.triangle()), projected, GEOMETRIC_EPSILON);
+  if (overlap.size() < 3 || std::abs(signed_area(overlap)) <= GEOMETRIC_EPSILON) return;
   if (overlap.size() > 4) throw std::invalid_argument("Mortar must be triangular or quadrilateral");
 
   std::vector<Point2> exterior;
@@ -386,13 +386,13 @@ void validate_surface(const Face& face) {
     const auto& patch = mortars[i].interior;
     area += std::abs(signed_area(patch));
     for (std::size_t j = 0; j < i; ++j) {
-      const auto overlap = intersect_polygons(patch, mortars[j].interior, geometric_epsilon);
-      if (std::abs(signed_area(overlap)) > geometric_epsilon) {
+      const auto overlap = intersect_polygons(patch, mortars[j].interior, GEOMETRIC_EPSILON);
+      if (std::abs(signed_area(overlap)) > GEOMETRIC_EPSILON) {
         throw std::invalid_argument("Nonconforming face matches overlap ambiguously");
       }
     }
   }
-  if (std::abs(area - (face.triangle() ? 2.0 : 4.0)) > 10.0 * geometric_epsilon) {
+  if (std::abs(area - (face.triangle() ? 2.0 : 4.0)) > 10.0 * GEOMETRIC_EPSILON) {
     throw std::invalid_argument("Incomplete face coverage");
   }
 }
@@ -446,7 +446,7 @@ void Connectivity::match_geometric_faces(const Geometry& mappings) {
           }
         }
       }
-      face.tolerance = geometric_epsilon * distance(face.low, face.high);
+      face.tolerance = GEOMETRIC_EPSILON * distance(face.low, face.high);
       if (face.tolerance == 0) throw std::invalid_argument("Degenerate DG face");
       candidates.push_back(std::move(face));
     }
