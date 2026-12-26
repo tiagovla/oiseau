@@ -146,11 +146,16 @@ class Problem {
   static std::string format_material(const Material& material) {
     std::ostringstream out;
     bool first = true;
-    for (const auto& [parameter, value] : material.values()) {
-      if (!first) out << ", ";
-      out << parameter.name() << " = " << value;
-      first = false;
-    }
+    const auto append = [&](auto values) {
+      for (const auto& [parameter, value] : values) {
+        if (!first) out << ", ";
+        out << parameter.name() << " = " << value;
+        first = false;
+      }
+    };
+    append(material.values());
+    append(material.tensor_values<2>());
+    append(material.tensor_values<3>());
     return first ? "{}" : out.str();
   }
 

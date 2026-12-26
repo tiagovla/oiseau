@@ -10,11 +10,14 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "oiseau/dg/equation.hpp"
 #include "oiseau/dg/field.hpp"
+#include "oiseau/dg/material.hpp"
+#include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/tensor.hpp"
 
 namespace oiseau {
@@ -56,6 +59,27 @@ TEST(test_dg_equation, tm_maxwell_flux_matrices_follow_declared_field_order) {
                        expected_y[row][column]);
     }
   }
+}
+
+TEST(test_dg_material, resolves_scalar_and_tensor_parameters_by_identity) {
+  const dg::TensorParameter<2> epsilon{"epsilon"};
+  const dg::TensorParameter<3> mu{"mu"};
+  const dg::Parameter scalar{"scalar"};
+  const auto copy = epsilon;
+  const dg::Material material{
+      {scalar, 2.}, {epsilon, {{4., -1.}, {-1., 2.}}}, {mu, dg::Tensor<3>::identity()}};
+  EXPECT_DOUBLE_EQ(material[scalar], 2.);
+  EXPECT_DOUBLE_EQ(material[copy][0][1], -1.);
+  EXPECT_DOUBLE_EQ(material[mu][2][2], 1.);
+  EXPECT_DOUBLE_EQ(material[mu][0][1], 0.);
+  EXPECT_THROW(material[dg::TensorParameter<2>{"epsilon"}], std::invalid_argument);
+  EXPECT_THROW((dg::Material{{epsilon, material[epsilon]}, {copy, material[copy]}}),
+               std::invalid_argument);
+
+  const Field u{"u"};
+  dg::Problem problem(EquationSystem({u}, {dt(u) == dx(u)}));
+  problem.material(material);
+  EXPECT_NE(problem.describe().find("epsilon = [[4, -1], [-1, 2]]"), std::string::npos);
 }
 
 TEST(test_dg_material, rejects_invalid_material_tensors) {
