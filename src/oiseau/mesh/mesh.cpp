@@ -76,19 +76,19 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
 }  // namespace
 
 Mesh::Mesh(Topology topology, Geometry geometry)
-    : _topology(std::move(topology)), _geometry(std::move(geometry)) {
-  for (std::size_t i = 0; i < _geometry.cell_nodes().size(); ++i) (void)geometry_order(i);
+    : m_topology(std::move(topology)), m_geometry(std::move(geometry)) {
+  for (std::size_t i = 0; i < m_geometry.cell_nodes().size(); ++i) (void)geometry_order(i);
 }
 
-Topology& Mesh::topology() { return _topology; }
-const Topology& Mesh::topology() const { return _topology; }
-Geometry& Mesh::geometry() { return _geometry; }
-const Geometry& Mesh::geometry() const { return _geometry; }
+Topology& Mesh::topology() { return m_topology; }
+const Topology& Mesh::topology() const { return m_topology; }
+Geometry& Mesh::geometry() { return m_geometry; }
+const Geometry& Mesh::geometry() const { return m_geometry; }
 
 unsigned Mesh::geometry_order(std::size_t cell_index) const {
-  const auto cell_types = _topology.cell_types();
-  const auto nodes = _geometry.cell_nodes();
-  if (cell_types.size() != _topology.n_cells()) {
+  const auto cell_types = m_topology.cell_types();
+  const auto nodes = m_geometry.cell_nodes();
+  if (cell_types.size() != m_topology.n_cells()) {
     throw std::invalid_argument("Mesh cell types and connectivity counts must match");
   }
   if (!nodes.empty() && nodes.size() != cell_types.size()) {
@@ -98,16 +98,16 @@ unsigned Mesh::geometry_order(std::size_t cell_index) const {
   const auto* cell_type = cell_types[cell_index];
   if (!cell_type) throw std::invalid_argument("Mesh cell type cannot be null");
   if (nodes.empty()) return 1;
-  return infer_geometry_order(nodes[cell_index], cell_type, _topology.conn()[cell_index]);
+  return infer_geometry_order(nodes[cell_index], cell_type, m_topology.conn()[cell_index]);
 }
 
 void Mesh::add_region(std::string name, std::vector<std::size_t> cells) {
   if (name.empty()) throw std::invalid_argument("Region name cannot be empty");
-  const auto cell_types = std::as_const(_topology).cell_types();
-  if (cell_types.size() != _topology.n_cells()) {
+  const auto cell_types = std::as_const(m_topology).cell_types();
+  if (cell_types.size() != m_topology.n_cells()) {
     throw std::invalid_argument("Cell connectivity and cell type counts must match");
   }
-  const auto dimension = _topology.dimension();
+  const auto dimension = m_topology.dimension();
   for (const auto index : cells) {
     if (index >= cell_types.size()) {
       throw std::out_of_range("Region cell index is outside the mesh");
@@ -117,11 +117,11 @@ void Mesh::add_region(std::string name, std::vector<std::size_t> cells) {
     }
   }
 
-  if (const auto region_it = _regions.find(name); region_it != _regions.end()) {
+  if (const auto region_it = m_regions.find(name); region_it != m_regions.end()) {
     region_it->second.add_cells(std::move(cells));
   } else {
-    _regions.try_emplace(name, _regions.size() + 1, name, std::move(cells));
+    m_regions.try_emplace(name, m_regions.size() + 1, name, std::move(cells));
   }
 }
 
-const Region& Mesh::region(const std::string& name) const { return _regions.at(name); }
+const Region& Mesh::region(const std::string& name) const { return m_regions.at(name); }

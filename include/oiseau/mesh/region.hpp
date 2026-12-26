@@ -49,9 +49,9 @@ class Region {
   Region operator|(const Region& other) const;
 
  private:
-  std::size_t _tag;
-  std::string _name;
-  std::vector<std::size_t> _cells;
+  std::size_t m_tag;
+  std::string m_name;
+  std::vector<std::size_t> m_cells;
 };
 
 }  // namespace oiseau::mesh

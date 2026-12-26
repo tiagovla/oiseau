@@ -29,38 +29,38 @@ class CollectingSink final : public spdlog::sinks::base_sink<std::mutex> {
     std::string message;
   };
 
-  std::vector<Record> const& records() const { return records_; }
+  std::vector<Record> const& records() const { return m_records; }
 
  protected:
   void sink_it_(spdlog::details::log_msg const& message) override {
-    records_.push_back({.level = message.level,
-                        .message = std::string(message.payload.data(), message.payload.size())});
+    m_records.push_back({.level = message.level,
+                         .message = std::string(message.payload.data(), message.payload.size())});
   }
 
   void flush_() override {}
 
  private:
-  std::vector<Record> records_;
+  std::vector<Record> m_records;
 };
 
 class ScopedDefaultLogger {
  public:
-  ScopedDefaultLogger() : original_(spdlog::default_logger()) {}
+  ScopedDefaultLogger() : m_original(spdlog::default_logger()) {}
 
-  ~ScopedDefaultLogger() { spdlog::set_default_logger(std::move(original_)); }
+  ~ScopedDefaultLogger() { spdlog::set_default_logger(std::move(m_original)); }
 
  private:
-  std::shared_ptr<spdlog::logger> original_;
+  std::shared_ptr<spdlog::logger> m_original;
 };
 
 class ScopedLevel {
  public:
-  ScopedLevel() : original_(spdlog::get_level()) {}
+  ScopedLevel() : m_original(spdlog::get_level()) {}
 
-  ~ScopedLevel() { spdlog::set_level(original_); }
+  ~ScopedLevel() { spdlog::set_level(m_original); }
 
  private:
-  spdlog::level::level_enum original_;
+  spdlog::level::level_enum m_original;
 };
 
 TEST(test_utils_logging, set_verbosity_maps_levels) {

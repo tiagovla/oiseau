@@ -402,9 +402,9 @@ class FaceRuleBuilder {
       }
 
       const auto& face_geometry = geometry.faces()[face_index];
-      face_rule.outward_normal = face_geometry.outward_normal;
-      face_rule.weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
-      face_rule.lift_scale = face_rule.weight_scale / cell_rule.volume_jacobian;
+      face_rule.m_outward_normal = face_geometry.outward_normal;
+      face_rule.m_weight_scale = face_geometry.measure / canonical_face_measures[corners - 1];
+      face_rule.m_lift_scale = face_rule.m_weight_scale / cell_rule.volume_jacobian;
       if (remote && !remote->is_affine()) continue;
       // Space groups are keyed by cell type and polynomial order.
       if (group_index != neighbor_group) continue;
@@ -448,7 +448,7 @@ class FaceRuleBuilder {
       surface->weights.push_back(weight);
       for (std::size_t i = 0; i < cell.node_count(); ++i) surface->lift(q, i) *= weight;
     }
-    face.surface = std::move(surface);
+    face.m_surface = std::move(surface);
   }
 
   void add_mortar(Integration::CellRule& cell, const Integration::CellRule& neighbor,

@@ -35,9 +35,9 @@ class Mesh {
   const Region& region(const std::string& name) const;
 
  private:
-  Topology _topology;
-  Geometry _geometry;
-  std::map<std::string, Region> _regions;
+  Topology m_topology;
+  Geometry m_geometry;
+  std::map<std::string, Region> m_regions;
 };
 
 }  // namespace oiseau::mesh

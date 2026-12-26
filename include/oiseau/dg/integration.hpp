@@ -121,29 +121,29 @@ class Integration {
     std::shared_ptr<const NodalFaceRule> exterior_nodal;
 
     /** @return Number of cached normals, one for an affine face or one per sample. */
-    std::size_t normal_count() const { return surface ? surface->normals.size() : 1; }
+    std::size_t normal_count() const { return m_surface ? m_surface->normals.size() : 1; }
     /** @return Outward unit normal at a quadrature point. */
     const std::array<double, 3>& normal(std::size_t q) const {
-      return surface ? surface->normals[q] : outward_normal;
+      return m_surface ? m_surface->normals[q] : m_outward_normal;
     }
 
     /** @return Number of quadrature points on the face. */
     std::size_t point_count() const { return interior->quadrature->weights.size(); }
     /** @brief Returns a quadrature weight scaled by the physical face measure ratio. */
     double physical_weight(std::size_t q) const {
-      return surface ? surface->weights[q] : weight_scale * interior->quadrature->weights(q);
+      return m_surface ? m_surface->weights[q] : m_weight_scale * interior->quadrature->weights(q);
     }
     /** @brief Returns an entry of the physical lift for the local cell. */
     double physical_lift(std::size_t q, std::size_t node) const {
-      return surface ? surface->lift(q, node) : lift_scale * interior->lift(q, node);
+      return m_surface ? m_surface->lift(q, node) : m_lift_scale * interior->lift(q, node);
     }
 
     /** @return Scale for the collocated reference lift, if this face has nodal rules. */
     double nodal_lift_scale() const {
-      if (!interior_nodal || surface) {
+      if (!interior_nodal || m_surface) {
         throw std::logic_error("Nodal face lift scale is unavailable for this face");
       }
-      return lift_scale;
+      return m_lift_scale;
     }
 
     /** @return True if the face has no neighbor cell. */
@@ -159,13 +159,13 @@ class Integration {
     };
 
     /** @brief Physical samples when constant scaling is insufficient. */
-    std::shared_ptr<const SurfaceRule> surface;
+    std::shared_ptr<const SurfaceRule> m_surface;
     /** @brief Outward unit normal for constant geometry. */
-    std::array<double, 3> outward_normal{};
+    std::array<double, 3> m_outward_normal{};
     /** @brief Ratio of physical face measure to canonical face measure. */
-    double weight_scale = 0.0;
+    double m_weight_scale = 0.0;
     /** @brief Face weight scale divided by @f$|\det J|@f$. */
-    double lift_scale = 0.0;
+    double m_lift_scale = 0.0;
   };
 
   /** @brief Volume and face integration data for one mesh cell. */
