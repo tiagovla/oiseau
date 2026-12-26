@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
@@ -19,6 +20,7 @@
 #include "oiseau/dg/coefficient.hpp"
 #include "oiseau/dg/field.hpp"
 #include "oiseau/dg/material.hpp"
+#include "oiseau/dg/vector_field.hpp"
 
 namespace oiseau::dg {
 
@@ -178,6 +180,21 @@ inline LinearExpression operator-(const LinearExpression& expression, Differenti
 
 inline LinearExpression operator-(DifferentialTerm term, const LinearExpression& expression) {
   return LinearExpression(std::move(term)) - expression;
+}
+
+template <std::size_t D>
+struct VectorExpression {
+  std::array<LinearExpression, D> components;
+
+  const LinearExpression& operator[](std::size_t i) const { return components.at(i); }
+};
+
+/// Out-of-plane curl of an in-plane vector field.
+inline LinearExpression curl(const VectorField<2>& u) { return dx(u[1]) - dy(u[0]); }
+
+/// Cartesian curl in x, y, z order.
+inline VectorExpression<3> curl(const VectorField<3>& u) {
+  return {dy(u[2]) - dz(u[1]), dz(u[0]) - dx(u[2]), dx(u[1]) - dy(u[0])};
 }
 
 /** @brief An evolution equation. Primary equations require one nonzero time derivative. */

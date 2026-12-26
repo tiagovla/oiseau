@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <stdexcept>
@@ -22,11 +23,10 @@ class VectorField {
 
  public:
   explicit VectorField(std::array<Field, D> components) : m_components(std::move(components)) {
-    for (std::size_t i = 0; i < D; ++i) {
-      for (std::size_t j = 0; j < i; ++j) {
-        if (m_components[i].same_as(m_components[j])) {
-          throw std::invalid_argument("Repeated vector field component: " + m_components[i].name());
-        }
+    for (auto it = m_components.begin(); it != m_components.end(); ++it) {
+      if (std::any_of(m_components.begin(), it,
+                      [it](const Field& field) { return it->same_as(field); })) {
+        throw std::invalid_argument("Repeated vector field component: " + it->name());
       }
     }
   }

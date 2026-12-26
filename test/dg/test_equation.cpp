@@ -19,6 +19,7 @@
 #include "oiseau/dg/material.hpp"
 #include "oiseau/dg/problem.hpp"
 #include "oiseau/dg/tensor.hpp"
+#include "oiseau/dg/vector_field.hpp"
 
 namespace oiseau {
 namespace {
@@ -59,6 +60,31 @@ TEST(test_dg_equation, tm_maxwell_flux_matrices_follow_declared_field_order) {
                        expected_y[row][column]);
     }
   }
+}
+
+TEST(test_dg_equation, curl_uses_cartesian_orientation_and_original_field_handles) {
+  const Field x{"x"}, y{"y"}, z{"z"};
+  const dg::VectorField v{x, y, z};
+  const auto copy = v;
+  EXPECT_TRUE(copy.components()[1].same_as(y));
+  EXPECT_THROW((dg::VectorField{x, x}), std::invalid_argument);
+
+  const auto c = curl(v);
+  const EquationSystem system({x, y, z}, {dt(x) == c[0], dt(y) == c[1], dt(z) == c[2]});
+  constexpr std::array axes{Derivative::X, Derivative::Y, Derivative::Z};
+  for (std::size_t i = 0; i < 3; ++i) {
+    const auto j = (i + 1) % 3;
+    const auto k = (i + 2) % 3;
+    EXPECT_DOUBLE_EQ(system.flux_coefficient(v[i], axes[j], v[k]), -1.);
+    EXPECT_DOUBLE_EQ(system.flux_coefficient(v[i], axes[k], v[j]), 1.);
+  }
+
+  const EquationSystem planar(
+      {x, y, z}, {dt(x) == dy(z), dt(y) == -dx(z), dt(z) == curl(dg::VectorField{x, y})});
+  EXPECT_DOUBLE_EQ(planar.flux_coefficient(x, Derivative::Y, z), -1.);
+  EXPECT_DOUBLE_EQ(planar.flux_coefficient(y, Derivative::X, z), 1.);
+  EXPECT_DOUBLE_EQ(planar.flux_coefficient(z, Derivative::X, y), -1.);
+  EXPECT_DOUBLE_EQ(planar.flux_coefficient(z, Derivative::Y, x), 1.);
 }
 
 TEST(test_dg_material, resolves_scalar_and_tensor_parameters_by_identity) {
