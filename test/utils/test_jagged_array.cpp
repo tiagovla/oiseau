@@ -22,14 +22,14 @@ namespace {
 
 using utils::JaggedArray;
 
-class jagged_array_test_fixture
+class JaggedArrayTestFixture
     : public ::testing::Test {  // Fixture name also in snake_case for consistency
  protected:
-  JaggedArray<int> arr_int_empty;
-  JaggedArray<std::size_t> arr_size_t_empty;
+  JaggedArray<int> m_arr_int_empty;
+  JaggedArray<std::size_t> m_arr_size_t_empty;
 
-  JaggedArray<int> arr_int_populated = {{1, 2}, {3, 4, 5}, {6}};
-  JaggedArray<std::size_t> arr_size_t_populated = {{0, 1}, {10}, {20, 21, 22}};
+  JaggedArray<int> m_arr_int_populated = {{1, 2}, {3, 4, 5}, {6}};
+  JaggedArray<std::size_t> m_arr_size_t_populated = {{0, 1}, {10}, {20, 21, 22}};
 };
 
 TEST(jagged_array_constructor, default_constructor) {
@@ -144,48 +144,48 @@ TEST(jagged_array_assignment, move_assignment) {
   EXPECT_TRUE(ja1.is_empty() || ja1.num_rows() == 0);
 }
 
-TEST_F(jagged_array_test_fixture, accessors_num_rows_cols_total) {
-  EXPECT_EQ(arr_int_empty.num_rows(), 0);
-  EXPECT_EQ(arr_int_empty.total_elements(), 0);
+TEST_F(JaggedArrayTestFixture, accessors_num_rows_cols_total) {
+  EXPECT_EQ(m_arr_int_empty.num_rows(), 0);
+  EXPECT_EQ(m_arr_int_empty.total_elements(), 0);
 
-  EXPECT_EQ(arr_int_populated.num_rows(), 3);
-  EXPECT_EQ(arr_int_populated.total_elements(), 6);
-  EXPECT_EQ(arr_int_populated.num_cols(0), 2);
-  EXPECT_EQ(arr_int_populated.num_cols(1), 3);
-  EXPECT_EQ(arr_int_populated.num_cols(2), 1);
-  EXPECT_THROW(arr_int_populated.num_cols(3), std::out_of_range);
+  EXPECT_EQ(m_arr_int_populated.num_rows(), 3);
+  EXPECT_EQ(m_arr_int_populated.total_elements(), 6);
+  EXPECT_EQ(m_arr_int_populated.num_cols(0), 2);
+  EXPECT_EQ(m_arr_int_populated.num_cols(1), 3);
+  EXPECT_EQ(m_arr_int_populated.num_cols(2), 1);
+  EXPECT_THROW(m_arr_int_populated.num_cols(3), std::out_of_range);
 }
 
-TEST_F(jagged_array_test_fixture, accessor_operator_square_brackets) {
-  std::span<int> row0 = arr_int_populated[0];
+TEST_F(JaggedArrayTestFixture, accessor_operator_square_brackets) {
+  std::span<int> row0 = m_arr_int_populated[0];
   ASSERT_EQ(row0.size(), 2u);
   EXPECT_EQ(row0[0], 1);
   EXPECT_EQ(row0[1], 2);
 
-  arr_int_populated[0][0] = 100;
-  EXPECT_EQ(arr_int_populated.at(0, 0), 100);
+  m_arr_int_populated[0][0] = 100;
+  EXPECT_EQ(m_arr_int_populated.at(0, 0), 100);
 
-  const JaggedArray<int>& const_arr = arr_int_populated;
+  const JaggedArray<int>& const_arr = m_arr_int_populated;
   std::span<const int> const_row1 = const_arr[1];
   ASSERT_EQ(const_row1.size(), 3u);
   EXPECT_EQ(const_row1[0], 3);
 
-  EXPECT_THROW(arr_int_populated[3], std::out_of_range);
+  EXPECT_THROW(m_arr_int_populated[3], std::out_of_range);
   EXPECT_THROW(const_arr[3], std::out_of_range);
-  EXPECT_THROW(arr_int_empty[0], std::out_of_range);
+  EXPECT_THROW(m_arr_int_empty[0], std::out_of_range);
 }
 
-TEST_F(jagged_array_test_fixture, accessor_at) {
-  EXPECT_EQ(arr_int_populated.at(0, 0), 1);
-  EXPECT_EQ(arr_int_populated.at(1, 2), 5);
-  arr_int_populated.at(1, 2) = 50;
-  EXPECT_EQ(arr_int_populated.at(1, 2), 50);
+TEST_F(JaggedArrayTestFixture, accessor_at) {
+  EXPECT_EQ(m_arr_int_populated.at(0, 0), 1);
+  EXPECT_EQ(m_arr_int_populated.at(1, 2), 5);
+  m_arr_int_populated.at(1, 2) = 50;
+  EXPECT_EQ(m_arr_int_populated.at(1, 2), 50);
 
-  const JaggedArray<int>& const_arr = arr_int_populated;
+  const JaggedArray<int>& const_arr = m_arr_int_populated;
   EXPECT_EQ(const_arr.at(0, 1), 2);
 
-  EXPECT_THROW(arr_int_populated.at(3, 0), std::out_of_range);
-  EXPECT_THROW(arr_int_populated.at(0, 2), std::out_of_range);
+  EXPECT_THROW(m_arr_int_populated.at(3, 0), std::out_of_range);
+  EXPECT_THROW(m_arr_int_populated.at(0, 2), std::out_of_range);
   EXPECT_THROW(const_arr.at(1, 3), std::out_of_range);
 }
 
@@ -301,29 +301,29 @@ TEST(jagged_array_modifier, clear) {
   EXPECT_TRUE(empty_ja.is_empty());
 }
 
-TEST_F(jagged_array_test_fixture, is_empty) {
-  EXPECT_TRUE(arr_int_empty.is_empty());
-  EXPECT_FALSE(arr_int_populated.is_empty());
-  arr_int_populated.clear();
-  EXPECT_TRUE(arr_int_populated.is_empty());
+TEST_F(JaggedArrayTestFixture, is_empty) {
+  EXPECT_TRUE(m_arr_int_empty.is_empty());
+  EXPECT_FALSE(m_arr_int_populated.is_empty());
+  m_arr_int_populated.clear();
+  EXPECT_TRUE(m_arr_int_populated.is_empty());
 }
 
-TEST_F(jagged_array_test_fixture, iterator_empty_range) {
+TEST_F(JaggedArrayTestFixture, iterator_empty_range) {
   int count = 0;
-  for (auto row_span : arr_int_empty) {
+  for (auto row_span : m_arr_int_empty) {
     (void)row_span;
     count++;
   }
   EXPECT_EQ(count, 0);
 
-  EXPECT_EQ(arr_int_empty.begin(), arr_int_empty.end());
-  EXPECT_EQ(arr_int_empty.cbegin(), arr_int_empty.cend());
+  EXPECT_EQ(m_arr_int_empty.begin(), m_arr_int_empty.end());
+  EXPECT_EQ(m_arr_int_empty.cbegin(), m_arr_int_empty.cend());
 }
 
-TEST_F(jagged_array_test_fixture, iterator_read_and_modify) {
+TEST_F(JaggedArrayTestFixture, iterator_read_and_modify) {
   std::vector<std::vector<int>> expected_values = {{1, 2}, {3, 4, 5}, {6}};
   std::size_t row_idx = 0;
-  for (auto row_span : arr_int_populated) {
+  for (auto row_span : m_arr_int_populated) {
     ASSERT_LT(row_idx, expected_values.size());
     ASSERT_EQ(row_span.size(), expected_values[row_idx].size());
     for (std::size_t col_idx = 0; col_idx < row_span.size(); ++col_idx) {
@@ -334,13 +334,13 @@ TEST_F(jagged_array_test_fixture, iterator_read_and_modify) {
   }
   EXPECT_EQ(row_idx, 3u);
 
-  EXPECT_EQ(arr_int_populated.at(0, 0), 2);
-  EXPECT_EQ(arr_int_populated.at(1, 1), 8);
-  EXPECT_EQ(arr_int_populated.at(2, 0), 12);
+  EXPECT_EQ(m_arr_int_populated.at(0, 0), 2);
+  EXPECT_EQ(m_arr_int_populated.at(1, 1), 8);
+  EXPECT_EQ(m_arr_int_populated.at(2, 0), 12);
 }
 
-TEST_F(jagged_array_test_fixture, const_iterator_read) {
-  const JaggedArray<std::size_t>& const_arr = arr_size_t_populated;
+TEST_F(JaggedArrayTestFixture, const_iterator_read) {
+  const JaggedArray<std::size_t>& const_arr = m_arr_size_t_populated;
   std::vector<std::vector<std::size_t>> expected_values = {{0, 1}, {10}, {20, 21, 22}};
   std::size_t row_idx = 0;
   for (std::span<const std::size_t> row_span : const_arr) {
@@ -354,9 +354,9 @@ TEST_F(jagged_array_test_fixture, const_iterator_read) {
   EXPECT_EQ(row_idx, 3u);
 }
 
-TEST_F(jagged_array_test_fixture, iterator_operations) {
-  auto it = arr_int_populated.begin();
-  auto it_end = arr_int_populated.end();
+TEST_F(JaggedArrayTestFixture, iterator_operations) {
+  auto it = m_arr_int_populated.begin();
+  auto it_end = m_arr_int_populated.end();
 
   ASSERT_NE(it, it_end);
   EXPECT_EQ((*it).size(), 2u);
@@ -365,24 +365,24 @@ TEST_F(jagged_array_test_fixture, iterator_operations) {
   ASSERT_NE(it, it_end);
   EXPECT_EQ((*it).size(), 3u);
 
-  auto it2 = arr_int_populated.begin();
+  auto it2 = m_arr_int_populated.begin();
   it2 += 2;
   ASSERT_NE(it2, it_end);
   EXPECT_EQ((*it2).size(), 1u);
   EXPECT_EQ((*it2)[0], 6);
 
-  EXPECT_EQ(it_end - arr_int_populated.begin(), 3);
-  EXPECT_EQ((arr_int_populated.begin() + 1), it);
+  EXPECT_EQ(it_end - m_arr_int_populated.begin(), 3);
+  EXPECT_EQ((m_arr_int_populated.begin() + 1), it);
 
   it = it_end;
   --it;
   EXPECT_EQ((*it)[0], 6);
 
-  auto end_it = arr_int_populated.end();
+  auto end_it = m_arr_int_populated.end();
   std::span<int> end_span = *end_it;
   EXPECT_TRUE(end_span.empty());
 
-  auto empty_arr_end_it = arr_int_empty.end();
+  auto empty_arr_end_it = m_arr_int_empty.end();
   std::span<int> empty_arr_end_span = *empty_arr_end_it;
   EXPECT_TRUE(empty_arr_end_span.empty());
 }
