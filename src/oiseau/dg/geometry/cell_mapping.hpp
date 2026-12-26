@@ -67,7 +67,7 @@ inline std::vector<std::array<double, 3>> reference_corners(mesh::CellType type)
   const auto element = nodal::get_ref_element(ref_type_for(type->kind()), 1);
   const auto dimension = type->dimension();
   std::vector<std::size_t> indices(element->number_of_nodes());
-  std::iota(indices.begin(), indices.end(), 0);
+  std::ranges::iota(indices, 0);
   const auto permutation = reference_ordered_vertices(type, indices);
   std::vector<std::array<double, 3>> points(indices.size());
   for (std::size_t i = 0; i < indices.size(); ++i) {
