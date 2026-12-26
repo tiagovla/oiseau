@@ -126,7 +126,9 @@ Connectivity::Connectivity(const mesh::Mesh& mesh, FaceMatching matching, const 
           face_vertices(*neighbor_type, connectivity[neighbor_cell], neighbor_face);
 
       m_faces[cell_index][face_index].exact = FaceConnection::ExactMatch{
-          neighbor_cell, neighbor_face, vertex_permutation(local_vertices, neighbor_vertices)};
+          .neighbor_cell = neighbor_cell,
+          .neighbor_face = neighbor_face,
+          .vertex_permutation = vertex_permutation(local_vertices, neighbor_vertices)};
     }
   }
   if (matching == FaceMatching::Geometric && dimension > 1) {

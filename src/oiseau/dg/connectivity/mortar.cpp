@@ -92,8 +92,10 @@ struct Face {
 
 void connect(const Face& a, const Face& b, const std::vector<Point2>& left,
              const std::vector<Point2>& right) {
-  a.connection->mortars.push_back({b.cell, b.face, left, right});
-  b.connection->mortars.push_back({a.cell, a.face, right, left});
+  a.connection->mortars.push_back(
+      {.neighbor_cell = b.cell, .neighbor_face = b.face, .interior = left, .exterior = right});
+  b.connection->mortars.push_back(
+      {.neighbor_cell = a.cell, .neighbor_face = a.face, .interior = right, .exterior = left});
 }
 
 Point eval(const Face& face, Point2 uv);
@@ -410,7 +412,13 @@ void Connectivity::match_geometric_faces(const Geometry& mappings) {
     for (std::size_t f = 0; f < local.size(); ++f) {
       auto& connection = m_faces[cell][f];
       if (!connection.is_boundary()) continue;
-      Face face{cell, f, &connection, center, {}, {}, &mapping};
+      Face face{.cell = cell,
+                .face = f,
+                .connection = &connection,
+                .center = center,
+                .vertices = {},
+                .reference_vertices = {},
+                .mapping = &mapping};
       for (const auto index : local[f]) {
         face.reference_vertices.push_back(corners[index]);
         const auto point = point_at(geometry, cells[cell].at(index));

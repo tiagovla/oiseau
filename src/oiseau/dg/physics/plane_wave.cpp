@@ -109,8 +109,8 @@ std::function<double(double)> gaussian(const GaussianParameters& pulse) {
 std::function<double(double)> modulated_gaussian(const ModulatedGaussianParameters& pulse) {
   if (!std::isfinite(pulse.frequency) || pulse.frequency < 0.0)
     throw std::invalid_argument("Gaussian carrier frequency must be finite and nonnegative");
-  return [envelope = gaussian({pulse.center, pulse.width}), frequency = pulse.frequency,
-          center = pulse.center](double time) {
+  return [envelope = gaussian({.center = pulse.center, .width = pulse.width}),
+          frequency = pulse.frequency, center = pulse.center](double time) {
     return envelope(time) * std::cos(2.0 * std::numbers::pi * frequency * (time - center));
   };
 }

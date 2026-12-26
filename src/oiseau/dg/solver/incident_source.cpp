@@ -95,8 +95,8 @@ IncidentSource::IncidentSource(const Problem& problem, const Space& space,
             (!m_incident.background.empty() && coefficient != m_incident.background[i]))
           throw std::invalid_argument("Inconsistent TF/SF background material at interface");
       }
-      m_patches.emplace(
-          &face, Patch{total[index] ? 1.0 : -1.0, sample_points(space, index, cell, face, nodal)});
+      m_patches.emplace(&face, Patch{.sign = total[index] ? 1.0 : -1.0,
+                                     .points = sample_points(space, index, cell, face, nodal)});
     }
   }
   if (m_patches.empty()) throw std::invalid_argument("TF/SF region has no interior interface");
