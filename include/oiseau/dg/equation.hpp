@@ -189,6 +189,19 @@ struct VectorExpression {
   const LinearExpression& operator[](std::size_t i) const { return components.at(i); }
 };
 
+template <std::size_t D>
+VectorExpression<D> dt(const VectorField<D>& field) {
+  VectorExpression<D> result;
+  for (std::size_t i = 0; i < D; ++i) result.components[i] = LinearExpression(dt(field[i]));
+  return result;
+}
+
+template <std::size_t D>
+VectorExpression<D> operator-(VectorExpression<D> expression) {
+  for (auto& component : expression.components) component = -std::move(component);
+  return expression;
+}
+
 /// Out-of-plane curl of an in-plane vector field.
 inline LinearExpression curl(const VectorField<2>& u) { return dx(u[1]) - dy(u[0]); }
 
@@ -244,6 +257,13 @@ inline Equation operator==(DifferentialTerm lhs, const LinearExpression& rhs) {
   return LinearExpression(std::move(lhs)) == rhs;
 }
 
+template <std::size_t D>
+std::array<Equation, D> operator==(const VectorExpression<D>& lhs, const VectorExpression<D>& rhs) {
+  std::array<Equation, D> equations;
+  for (std::size_t i = 0; i < D; ++i) equations[i] = lhs[i] == rhs[i];
+  return equations;
+}
+
 /// A linear, first-order evolution system with one time derivative per field.
 ///
 /// Each equation is normalized internally as `lhs - rhs == 0`. For a
@@ -264,6 +284,21 @@ class EquationSystem {
  public:
   EquationSystem(std::initializer_list<Field> fields, std::initializer_list<Equation> equations)
       : EquationSystem(std::vector<Field>(fields), std::vector<Equation>(equations)) {}
+
+  template <std::size_t D>
+  EquationSystem(std::initializer_list<VectorField<D>> fields,
+                 std::initializer_list<std::array<Equation, D>> equations) {
+    m_fields.reserve(D * fields.size());
+    m_equations.reserve(D * equations.size());
+    for (const auto& field : fields) {
+      const auto& components = field.components();
+      m_fields.insert(m_fields.end(), components.begin(), components.end());
+    }
+    for (const auto& equation : equations) {
+      m_equations.insert(m_equations.end(), equation.begin(), equation.end());
+    }
+    validate();
+  }
 
   EquationSystem(std::vector<Field> fields, std::vector<Equation> equations)
       : m_fields(std::move(fields)), m_equations(std::move(equations)) {

@@ -87,6 +87,23 @@ TEST(test_dg_equation, curl_uses_cartesian_orientation_and_original_field_handle
   EXPECT_DOUBLE_EQ(planar.flux_coefficient(z, Derivative::Y, x), 1.);
 }
 
+TEST(test_dg_equation, vector_maxwell_equations_preserve_component_order_and_signs) {
+  const Field ex{"Ex"}, ey{"Ey"}, ez{"Ez"}, hx{"Hx"}, hy{"Hy"}, hz{"Hz"};
+  const dg::VectorField E{ex, ey, ez}, H{hx, hy, hz};
+  const EquationSystem system({E, H}, {dt(E) == curl(H), dt(H) == -curl(E)});
+  ASSERT_EQ(system.equations().size(), 6);
+  constexpr std::array axes{Derivative::X, Derivative::Y, Derivative::Z};
+  for (std::size_t i = 0; i < 3; ++i) {
+    const auto j = (i + 1) % 3;
+    const auto k = (i + 2) % 3;
+    EXPECT_EQ(system.field_index(E[i]), i);
+    EXPECT_EQ(system.field_index(H[i]), i + 3);
+    EXPECT_DOUBLE_EQ(system.flux_coefficient(E[i], axes[j], H[k]), -1.);
+    EXPECT_DOUBLE_EQ(system.flux_coefficient(H[i], axes[j], E[k]), 1.);
+  }
+  EXPECT_THROW(EquationSystem({E, E}, {dt(E) == curl(E)}), std::invalid_argument);
+}
+
 TEST(test_dg_material, resolves_scalar_and_tensor_parameters_by_identity) {
   const dg::TensorParameter<2> epsilon{"epsilon"};
   const dg::TensorParameter<3> mu{"mu"};
