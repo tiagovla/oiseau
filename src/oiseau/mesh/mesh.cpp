@@ -41,7 +41,7 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
       throw std::invalid_argument("Invalid geometry node count");
     ++order;
     count = order + 1;
-    for (std::size_t d = 2; d <= static_cast<std::size_t>(dim); ++d) {
+    for (std::size_t d = 2; std::cmp_less_equal(d, dim); ++d) {
       const auto factor = simplex ? order + d : order + 1;
       if (count > std::numeric_limits<std::size_t>::max() / factor)
         throw std::invalid_argument("Invalid geometry node count");
