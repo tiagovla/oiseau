@@ -24,6 +24,7 @@
 #include "oiseau/dg/space.hpp"
 #include "oiseau/dg/tensor.hpp"
 #include "oiseau/dg/tfsf.hpp"
+#include "oiseau/dg/vector_field.hpp"
 #include "oiseau/io/gmsh.hpp"
 #include "oiseau/mesh/cell.hpp"
 #include "oiseau/mesh/geometry.hpp"
