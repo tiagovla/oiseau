@@ -70,7 +70,7 @@ std::vector<ActiveCell> active_cells(std::span<const mesh::CellType> cell_types,
 Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
     : m_geometry(mesh), m_orders(orders) {
   const auto& topology = mesh.topology();
-  const auto& geometry = mesh.geometry();
+  const auto& mesh_geometry = mesh.geometry();
   const auto dimension = topology.dimension();
   const auto cells = active_cells(topology.cell_types(), orders, dimension);
 
@@ -87,7 +87,7 @@ Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
         .kind = key.first,
         .order = key.second,
         .cell_indices = {},
-        .nodes = xt::xarray<double>::from_shape({count, node_count, geometry.dim()}),
+        .nodes = xt::xarray<double>::from_shape({count, node_count, mesh_geometry.dim()}),
     };
     group.cell_indices.reserve(count);
     group_indices.emplace(key, m_element_groups.size());
@@ -105,7 +105,7 @@ Space::Space(const mesh::Mesh& mesh, const std::vector<unsigned>& orders)
       std::copy_n(element->r().data() + n * mapping.dimension(), mapping.dimension(),
                   reference.begin());
       const auto point = mapping.evaluate(reference).point;
-      for (std::size_t d = 0; d < geometry.dim(); ++d) {
+      for (std::size_t d = 0; d < mesh_geometry.dim(); ++d) {
         group.nodes(row, n, d) = d < mapping.dimension() ? point[d] : 0.0;
       }
     }

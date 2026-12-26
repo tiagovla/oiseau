@@ -482,18 +482,18 @@ struct Geometry::Builder {
       }
     }
 
-    CellGeometry cell;
-    cell.m_mesh_cell_index = cell_index;
-    cell.m_dimension = dimension;
-    cell.m_is_affine = is_affine;
-    if (!is_affine) return cell;
-    cell.m_determinant = xt::linalg::det(jacobian);
-    if (is_degenerate(jacobian, cell.m_determinant)) {
+    CellGeometry cell_geometry;
+    cell_geometry.m_mesh_cell_index = cell_index;
+    cell_geometry.m_dimension = dimension;
+    cell_geometry.m_is_affine = is_affine;
+    if (!is_affine) return cell_geometry;
+    cell_geometry.m_determinant = xt::linalg::det(jacobian);
+    if (is_degenerate(jacobian, cell_geometry.m_determinant)) {
       throw std::invalid_argument("Cell vertices define a degenerate element");
     }
-    cell.m_jacobian = padded_matrix(jacobian, dimension);
-    cell.m_inverse_jacobian = padded_matrix(xt::linalg::inv(jacobian), dimension);
-    cell.m_faces.reserve(reference.faces.size());
+    cell_geometry.m_jacobian = padded_matrix(jacobian, dimension);
+    cell_geometry.m_inverse_jacobian = padded_matrix(xt::linalg::inv(jacobian), dimension);
+    cell_geometry.m_faces.reserve(reference.faces.size());
     const auto cell_centroid = centroid(physical_nodes);
     for (const auto& reference_face : reference.faces) {
       std::vector<Point> physical_face;
@@ -506,11 +506,11 @@ struct Geometry::Builder {
         throw std::invalid_argument("A cell face must have finite, nonzero measure");
       }
       const auto normal = point_array(face_normal(physical_face, cell_centroid, dimension));
-      cell.m_faces.push_back({.outward_normal = normal,
-                              .measure = measure,
-                              .surface_jacobian = measure / reference_face.measure});
+      cell_geometry.m_faces.push_back({.outward_normal = normal,
+                                       .measure = measure,
+                                       .surface_jacobian = measure / reference_face.measure});
     }
-    return cell;
+    return cell_geometry;
   }
 };
 
