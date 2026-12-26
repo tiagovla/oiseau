@@ -40,7 +40,7 @@ class Space {
     xt::xarray<double> nodes;
   };
 
-  Space(const Space& V) = delete;
+  Space(const Space&) = delete;
   /**
    * @brief Builds groups using one order per top-dimensional mesh cell.
    * @param mesh Source mesh. It must outlive this space.
@@ -61,10 +61,10 @@ class Space {
   Space(const mesh::Mesh& mesh, unsigned order);
   Space(const mesh::Mesh&&, unsigned) = delete;
   Space(const mesh::Mesh&&, const std::vector<unsigned>&) = delete;
-  Space(Space&& V) = default;
+  Space(Space&&) = default;
   ~Space() = default;
-  Space& operator=(const Space& V) = delete;
-  Space& operator=(Space&& V) = delete;
+  Space& operator=(const Space&) = delete;
+  Space& operator=(Space&&) = delete;
 
   /** @brief Returns the source mesh. */
   const mesh::Mesh& mesh() const { return m_geometry.mesh(); }
