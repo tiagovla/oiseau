@@ -35,9 +35,9 @@ namespace {
 using namespace oiseau::dg;
 using Solver = solver::LinearDG1D;
 
-constexpr std::size_t cells_per_medium = 80;
-constexpr double layer_start = 1.5;
-constexpr double probe_x = 1.25;
+constexpr std::size_t CELLS_PER_MEDIUM = 80;
+constexpr double LAYER_START = 1.5;
+constexpr double PROBE_X = 1.25;
 
 /// Measure the peak returning electric field at the probe during 2.1 < t <= 2.6.
 double reflected_peak(const Space& space, const Problem& problem, const Field& ey,
@@ -51,7 +51,7 @@ double reflected_peak(const Space& space, const Problem& problem, const Field& e
   simulation.set_initial_condition(state, hz, pulse);
 
   // The probe lies on the left node of a cell in this uniform mesh.
-  constexpr auto probe_cell = static_cast<std::size_t>(probe_x * cells_per_medium);
+  constexpr auto probe_cell = static_cast<std::size_t>(PROBE_X * CELLS_PER_MEDIUM);
   constexpr double dt = 0.0005;
   constexpr std::size_t steps_per_sample = 20;
   constexpr std::size_t first_sample = 211;
@@ -70,8 +70,8 @@ double reflected_peak(const Space& space, const Problem& problem, const Field& e
 }  // namespace
 
 int main() {
-  auto mesh = wave_propagation::interface_mesh(cells_per_medium);
-  constexpr auto first_layer_cell = static_cast<std::size_t>(layer_start * cells_per_medium);
+  auto mesh = wave_propagation::interface_mesh(CELLS_PER_MEDIUM);
+  constexpr auto first_layer_cell = static_cast<std::size_t>(LAYER_START * CELLS_PER_MEDIUM);
   std::vector<std::size_t> layer_cells;
   for (auto cell = first_layer_cell; cell < mesh.topology().n_cells(); ++cell) {
     layer_cells.push_back(cell);
@@ -93,8 +93,8 @@ int main() {
   const auto pml = physics::upml_1d(maxwell, {.electric = ey,
                                               .magnetic = hz,
                                               .lower = {0.},
-                                              .upper = {layer_start},
-                                              .thickness = 2. - layer_start,
+                                              .upper = {LAYER_START},
+                                              .thickness = 2. - LAYER_START,
                                               .sigma_max = 32.});
   problem.add(layer, pml);
   problem.add(glass & layer, physics::couple(pole, pml));
