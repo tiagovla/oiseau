@@ -37,19 +37,22 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
   std::size_t order = 1;
   std::size_t count = 0;
   do {
-    if (order >= std::numeric_limits<std::size_t>::max() - static_cast<std::size_t>(dim))
+    if (order >= std::numeric_limits<std::size_t>::max() - static_cast<std::size_t>(dim)) {
       throw std::invalid_argument("Invalid geometry node count");
+    }
     ++order;
     count = order + 1;
     for (std::size_t d = 2; std::cmp_less_equal(d, dim); ++d) {
       const auto factor = simplex ? order + d : order + 1;
-      if (count > std::numeric_limits<std::size_t>::max() / factor)
+      if (count > std::numeric_limits<std::size_t>::max() / factor) {
         throw std::invalid_argument("Invalid geometry node count");
+      }
       count = simplex ? count * factor / d : count * factor;
     }
   } while (count < nodes.size());
-  if (nodes.size() != count || !std::in_range<unsigned>(order))
+  if (nodes.size() != count || !std::in_range<unsigned>(order)) {
     throw std::invalid_argument("Invalid geometry node count");
+  }
 
   const auto n = order + 1;
   std::vector<std::size_t> expected{nodes[0], nodes[order]};
@@ -64,8 +67,9 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
                       {nodes[top], nodes[top + order], nodes.back(), nodes[top + n * order]});
     }
   }
-  if (!std::ranges::equal(expected, corners))
+  if (!std::ranges::equal(expected, corners)) {
     throw std::invalid_argument("Geometry nodes disagree with topology corners");
+  }
   return static_cast<unsigned>(order);
 }
 
@@ -84,10 +88,12 @@ const Geometry& Mesh::geometry() const { return _geometry; }
 unsigned Mesh::geometry_order(std::size_t cell_index) const {
   const auto cell_types = _topology.cell_types();
   const auto nodes = _geometry.cell_nodes();
-  if (cell_types.size() != _topology.n_cells())
+  if (cell_types.size() != _topology.n_cells()) {
     throw std::invalid_argument("Mesh cell types and connectivity counts must match");
-  if (!nodes.empty() && nodes.size() != cell_types.size())
+  }
+  if (!nodes.empty() && nodes.size() != cell_types.size()) {
     throw std::invalid_argument("Geometry element count must match topology");
+  }
   if (cell_index >= cell_types.size()) throw std::out_of_range("Mesh cell index is out of range");
   const auto* cell_type = cell_types[cell_index];
   if (!cell_type) throw std::invalid_argument("Mesh cell type cannot be null");

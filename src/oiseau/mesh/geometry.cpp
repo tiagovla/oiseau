@@ -27,8 +27,9 @@ Geometry::Geometry(std::vector<double>&& x, unsigned dim,
     : m_x(std::move(x)), m_dim(dim), m_cell_nodes(std::move(cell_nodes)) {
   const auto count = dim == 0 ? 0 : m_x.size() / dim;
   if (std::ranges::any_of(m_cell_nodes | std::views::join,
-                          [count](auto node) { return node >= count; }))
+                          [count](auto node) { return node >= count; })) {
     throw std::out_of_range("Invalid geometry node index");
+  }
 }
 
 Geometry::Geometry(std::initializer_list<std::initializer_list<double>> points) {
