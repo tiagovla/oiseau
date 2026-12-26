@@ -35,14 +35,13 @@ int main(int argc, char** argv) {
 
   const Field ex{"Ex"}, ey{"Ey"}, ez{"Ez"}, hx{"Hx"}, hy{"Hy"}, hz{"Hz"};
 
+  const VectorField E{ex, ey, ez};
+  const VectorField H{hx, hy, hz};
+
   // clang-format off
-  const EquationSystem equations({ex, ey, ez, hx, hy, hz}, {
-      dt(ex) == dy(hz) - dz(hy),
-      dt(ey) == dz(hx) - dx(hz),
-      dt(ez) == dx(hy) - dy(hx),
-      dt(hx) == dz(ey) - dy(ez),
-      dt(hy) == dx(ez) - dz(ex),
-      dt(hz) == dy(ex) - dx(ey),
+  const EquationSystem equations({E, H}, {
+      dt(E) == curl(H),
+      dt(H) == -curl(E),
   });  // clang-format on
   using Solver = solver::LinearDG3D;
   const Solver cavity(space, equations,
