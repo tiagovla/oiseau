@@ -66,6 +66,8 @@ jobs:
     env:
       CC: ${{ matrix.compiler == 'Clang' && 'clang' || 'gcc-16' }}
       CXX: ${{ matrix.compiler == 'Clang' && 'clang++' || 'g++-16' }}
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_MAXSIZE: 400M
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -76,6 +78,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
+      - uses: actions/cache@v6
+        if: matrix.preset
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.arch }}-${{ matrix.compiler }}-${{ matrix.preset }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ matrix.arch }}-${{ matrix.compiler }}-${{ matrix.preset }}-
       - name: Configure, build and test
         if: matrix.preset && matrix.preset != 'core'
         run: cmake --workflow --preset ${{ matrix.preset }}
