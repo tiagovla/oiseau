@@ -12,6 +12,7 @@ on:
     paths:
       - python/**
       - .github/docker/oiseau-manylinux/**
+      - .github/workflows/docker.yml
       - include/**
       - src/**
       - vendor/**
@@ -21,14 +22,28 @@ on:
 permissions:
   contents: read
 jobs:
+  prepare:
+    uses: ./.github/workflows/docker.yml
+    with:
+      build_manylinux: true
+    permissions:
+      contents: read
+      packages: write
   build:
+    needs: prepare
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build manylinux image
-        run: docker build --file .github/docker/oiseau-manylinux/Dockerfile --tag oiseau-manylinux:local .
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - name: Build and test the wheel
         uses: pypa/cibuildwheel@v4.3.5
         with:
@@ -37,7 +52,7 @@ jobs:
           # cibuildwheel builds the abi3 wheel on 3.13 and reuses it on newer CPython versions.
           CIBW_BUILD: "cp*-manylinux_x86_64"
           CIBW_SKIP: "cp*t-*"
-          CIBW_MANYLINUX_X86_64_IMAGE: oiseau-manylinux:local
+          CIBW_MANYLINUX_X86_64_IMAGE: ${{ needs.prepare.outputs.manylinux_image }}
           CIBW_ENVIRONMENT: CMAKE_ARGS="-DOISEAU_USE_BUNDLED_OPENBLAS=ON -DOISEAU_OPENBLAS_ROOT=/opt/oiseau-openblas"
           # A unique wheel build tag lets us upload before removing the previous wheel.
           CIBW_CONFIG_SETTINGS: --build-option=--build-number=${{ github.run_id }}r${{ github.run_attempt }}

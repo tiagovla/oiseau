@@ -7,10 +7,19 @@ name: Docker images
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      build_manylinux:
+        description: Build the Python wheel manylinux image
+        type: boolean
+        required: false
+        default: false
     outputs:
       image:
         description: Builder image for this revision
         value: ${{ jobs.select.outputs.image }}
+      manylinux_image:
+        description: Python wheel manylinux image for this revision
+        value: ${{ jobs.select.outputs.manylinux_image }}
 permissions:
   contents: read
 jobs:
@@ -20,6 +29,7 @@ jobs:
       images: ${{ steps.select.outputs.images }}
       build_builder: ${{ steps.select.outputs.build_builder }}
       image: ${{ steps.select.outputs.image }}
+      manylinux_image: ${{ steps.select.outputs.manylinux_image }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'push'
@@ -29,29 +39,42 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           OWNER: ${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}
+          BUILD_MANYLINUX: ${{ inputs.build_manylinux }}
         run: |
           images=()
           build_builder=false
           tag=latest
-          for name in baseline-builder addlicense prettier; do
-            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-              break
+          manylinux_tag=latest
+          if [[ "$BUILD_MANYLINUX" != true ]]; then
+            for name in baseline-builder addlicense prettier; do
+              if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                break
+              fi
+              if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+                 git diff --quiet "$BEFORE" "$GITHUB_SHA" -- ".github/docker/oiseau-$name" .github/workflows/docker.yml; then
+                continue
+              fi
+              if [[ "$name" == baseline-builder ]]; then
+                build_builder=true
+                tag=$GITHUB_SHA
+              else
+                images+=("$name")
+              fi
+            done
+          fi
+          if [[ "$BUILD_MANYLINUX" == true && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != push ]] ||
+               ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+                 .github/docker/oiseau-manylinux .github/workflows/docker.yml vendor/CMakeLists.txt; then
+              images+=(manylinux)
+              manylinux_tag=$GITHUB_SHA
             fi
-            if [[ "$GITHUB_EVENT_NAME" == push ]] &&
-               git diff --quiet "$BEFORE" "$GITHUB_SHA" -- ".github/docker/oiseau-$name" .github/workflows/docker.yml; then
-              continue
-            fi
-            if [[ "$name" == baseline-builder ]]; then
-              build_builder=true
-              tag=$GITHUB_SHA
-            else
-              images+=("$name")
-            fi
-          done
+          fi
           {
             echo "images=$(jq -cn --args '$ARGS.positional' "${images[@]}")"
             echo "build_builder=$build_builder"
             echo "image=ghcr.io/$OWNER/oiseau-baseline-builder:$tag"
+            echo "manylinux_image=ghcr.io/$OWNER/oiseau-manylinux:$manylinux_tag"
           } >> "$GITHUB_OUTPUT"
   publish:
     needs: select
@@ -74,7 +97,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: .github/docker/oiseau-${{ matrix.image }}
+          context: ${{ matrix.image == 'manylinux' && '.' || format('.github/docker/oiseau-{0}', matrix.image) }}
+          file: .github/docker/oiseau-${{ matrix.image }}/Dockerfile
           platforms: linux/amd64
           push: true
           tags: |
