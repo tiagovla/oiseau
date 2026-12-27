@@ -42,7 +42,8 @@ Geometry::Geometry(std::initializer_list<std::initializer_list<double>> points) 
     if (point.size() != dimension) {
       throw std::invalid_argument("Geometry points must all have the same coordinate dimension");
     }
-    m_x.insert_range(m_x.end(), point);
+    // manylinux's libstdc++ lacks the C++23 insert_range overload.
+    m_x.insert(m_x.end(), point.begin(), point.end());
   }
 }
 
