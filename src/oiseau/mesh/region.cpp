@@ -25,7 +25,8 @@ void Region::add_cells(std::vector<std::size_t> cell_indices) {
   if (m_cells.empty()) {
     m_cells = std::move(cell_indices);
   } else {
-    m_cells.append_range(cell_indices);
+    // manylinux's libstdc++ lacks the C++23 append_range overload.
+    m_cells.insert(m_cells.end(), cell_indices.begin(), cell_indices.end());
   }
   std::ranges::sort(m_cells);
   const auto [unique_end, end] = std::ranges::unique(m_cells);

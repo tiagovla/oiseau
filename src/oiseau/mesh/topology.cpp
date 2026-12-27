@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <ranges>
 #include <span>
@@ -63,7 +64,9 @@ Topology::Topology(std::vector<std::vector<std::size_t>>&& conn, std::vector<Cel
 Topology::Topology(std::vector<std::vector<std::size_t>>&& conn,
                    std::initializer_list<CellKind> cell_kinds)
     : m_conn(std::move(conn)) {
-  m_cell_types.append_range(cell_kinds | std::views::transform(get_cell_type));
+  // manylinux's libstdc++ lacks the C++23 append_range overload.
+  m_cell_types.reserve(cell_kinds.size());
+  std::ranges::transform(cell_kinds, std::back_inserter(m_cell_types), get_cell_type);
 }
 
 std::span<CellType> Topology::cell_types() {
