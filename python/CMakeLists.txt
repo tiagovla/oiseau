@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-cmake_minimum_required(VERSION 3.26)
+cmake_minimum_required(VERSION 3.29)
 project(oiseau_python)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS 1)
@@ -16,7 +16,7 @@ set(OISEAU_BUILD_DEMO OFF)
 set(OISEAU_BUILD_TEST OFF)
 set(OISEAU_BUILD_DOCS OFF)
 set(OISEAU_BUILD_BENCHMARK OFF)
-set(OISEAU_BUILD_SHARED OFF)
+set(BUILD_SHARED_LIBS OFF)
 set(OISEAU_BUILD_PYTHON_EXTENSION ON)
 
 add_subdirectory(.. oiseau)

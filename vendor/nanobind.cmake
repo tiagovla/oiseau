@@ -39,7 +39,7 @@ FetchContent_MakeAvailable(nanobind)
 
 if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     set(OISEAU_NANOBIND_TARGET nanobind-static)
-    if(OISEAU_BUILD_SHARED)
+    if(BUILD_SHARED_LIBS)
         # The library and its callers must use the same nanobind runtime.
         set(OISEAU_NANOBIND_TARGET nanobind)
         if(APPLE)

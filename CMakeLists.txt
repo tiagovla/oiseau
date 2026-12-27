@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.29)
 
 project(oiseau VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -49,7 +49,16 @@ option(
     "Install the required gcovr version into the build directory when needed"
     ON
 )
-option(OISEAU_BUILD_SHARED "Build shared library" OFF)
+if(DEFINED OISEAU_BUILD_SHARED)
+    set(BUILD_SHARED_LIBS
+        "${OISEAU_BUILD_SHARED}"
+        CACHE BOOL
+        "Build shared libraries"
+        FORCE
+    )
+    unset(OISEAU_BUILD_SHARED CACHE)
+endif()
+option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 option(
     OISEAU_USE_BUNDLED_OPENBLAS
     "Use bundled static OpenBLAS instead of system BLAS"
@@ -73,13 +82,10 @@ add_subdirectory(vendor EXCLUDE_FROM_ALL)
 
 add_subdirectory(src)
 
-# conditional to build static or shared
-if(OISEAU_BUILD_SHARED)
-    add_library(oiseau SHARED ${OISEAU_CORE_SOURCES})
-else()
-    add_library(oiseau STATIC ${OISEAU_CORE_SOURCES})
-    target_compile_options(oiseau PRIVATE -fPIC)
-endif()
+add_library(oiseau ${OISEAU_CORE_SOURCES})
+add_library(oiseau::oiseau ALIAS oiseau)
+target_compile_features(oiseau PUBLIC cxx_std_23)
+set_target_properties(oiseau PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(OISEAU_PRECOMPILE_HEADERS)
     target_precompile_headers(
@@ -138,7 +144,7 @@ install(
     RUNTIME DESTINATION bin
     INCLUDES DESTINATION include
 )
-if(TARGET openblas_static AND NOT OISEAU_BUILD_SHARED)
+if(TARGET openblas_static AND NOT BUILD_SHARED_LIBS)
     install(TARGETS openblas_static ARCHIVE DESTINATION lib)
 endif()
 
@@ -216,7 +222,7 @@ else()
     set(OISEAU_FEATURES_TEXT "core only")
 endif()
 
-if(OISEAU_BUILD_SHARED)
+if(BUILD_SHARED_LIBS)
     set(OISEAU_LIBRARY_KIND "shared")
 else()
     set(OISEAU_LIBRARY_KIND "static")

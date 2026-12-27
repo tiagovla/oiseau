@@ -6,6 +6,9 @@
 
 include(FetchContent)
 
+# Keep third-party libraries static even for shared Oiseau builds.
+set(BUILD_SHARED_LIBS OFF)
+
 # Library version pins
 set(BENCHMARK_VERSION v1.10.0)
 set(BLAZE_VERSION v3.8.2)
