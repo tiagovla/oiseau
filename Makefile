@@ -4,6 +4,7 @@
 
 PRESET ?= dev
 JOBS ?= $(shell nproc)
+CTEST_COLOR ?= 1
 HTTP_PORT ?= 8080
 OPEN_BROWSER ?= xdg-open
 export CMAKE_BUILD_PARALLEL_LEVEL := $(JOBS)
@@ -22,7 +23,8 @@ build: configure
 	@cmake --build "$(BUILD_DIR)" $(if $(TARGET),--target "$(TARGET)")
 
 test: build
-	@ctest --preset "$(PRESET)" --test-dir "$(BUILD_DIR)" $(CTEST_FLAGS)
+	@NO_COLOR= CLICOLOR_FORCE=$(CTEST_COLOR) ctest --preset "$(PRESET)" \
+		--test-dir "$(BUILD_DIR)" --progress --stop-on-failure $(CTEST_FLAGS)
 
 clean:
 	@cmake --build "$(BUILD_DIR)" --target clean
