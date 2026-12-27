@@ -48,9 +48,11 @@ jobs:
               images+=("$name")
             fi
           done
-          echo "images=$(jq -cn --args '$ARGS.positional' "${images[@]}")" >> "$GITHUB_OUTPUT"
-          echo "build_builder=$build_builder" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/$OWNER/oiseau-baseline-builder:$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "images=$(jq -cn --args '$ARGS.positional' "${images[@]}")"
+            echo "build_builder=$build_builder"
+            echo "image=ghcr.io/$OWNER/oiseau-baseline-builder:$tag"
+          } >> "$GITHUB_OUTPUT"
   publish:
     needs: select
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.select.outputs.images != '[]'
