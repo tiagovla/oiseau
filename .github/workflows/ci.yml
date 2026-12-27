@@ -73,8 +73,6 @@ jobs:
       CC: ${{ matrix.compiler == 'Clang' && 'clang' || 'gcc-16' }}
       CXX: ${{ matrix.compiler == 'Clang' && 'clang++' || 'g++-16' }}
       CCACHE_MAXSIZE: 400M
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "1"
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container:
       image: ${{ needs.prepare.outputs.image }}
