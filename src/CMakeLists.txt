@@ -4,6 +4,31 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Keep library artifacts at the project build root unless the caller overrides it.
+foreach(kind IN ITEMS ARCHIVE LIBRARY RUNTIME)
+    if(NOT DEFINED CMAKE_${kind}_OUTPUT_DIRECTORY)
+        set(CMAKE_${kind}_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+    endif()
+endforeach()
+
+add_library(oiseau)
+add_library(oiseau::oiseau ALIAS oiseau)
+target_compile_features(oiseau PUBLIC cxx_std_23)
+set_target_properties(oiseau PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+target_link_libraries(
+    oiseau
+    PRIVATE "$<BUILD_INTERFACE:xtensor_stack>"
+    PUBLIC xtensor spdlog::spdlog
+)
+target_include_directories(
+    oiseau
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
 target_sources(
     oiseau
     PRIVATE
@@ -39,12 +64,42 @@ target_sources(
         oiseau/utils/logging.cpp
 )
 
-if(TARGET oiseau-plotting)
-    target_sources(
-        oiseau-plotting
+set_property(
+    SOURCE oiseau/utils/logging.cpp
+    APPEND
+    PROPERTY
+        COMPILE_DEFINITIONS
+            OISEAU_DEFAULT_LOG_LEVEL=SPDLOG_LEVEL_${OISEAU_LOG_LEVEL}
+)
+
+if(OISEAU_PRECOMPILE_HEADERS)
+    target_precompile_headers(
+        oiseau
         PRIVATE
-            oiseau/plotting/pyplot.cpp
-            oiseau/plotting/tripcolor.cpp
-            oiseau/plotting/triplot.cpp
+            <algorithm>
+            <array>
+            <cmath>
+            <cstddef>
+            <cstdint>
+            <limits>
+            <memory>
+            <span>
+            <stdexcept>
+            <string>
+            <string_view>
+            <utility>
+            <vector>
+            <xtensor-blas/xlinalg.hpp>
+            <xtensor/containers/xarray.hpp>
+            <xtensor/containers/xtensor.hpp>
+            <xtensor/core/xtensor_forward.hpp>
+            <xtensor/generators/xbuilder.hpp>
+            <xtensor/misc/xmanipulation.hpp>
+            <xtensor/views/xslice.hpp>
+            <xtensor/views/xview.hpp>
     )
+endif()
+
+if(OISEAU_BUILD_PLOTTING)
+    add_subdirectory(oiseau/plotting)
 endif()
