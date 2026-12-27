@@ -3,7 +3,7 @@
 # This file is part of oiseau (https://github.com/tiagovla/oiseau)
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: C++ Build, Test, and Static Analysis
+name: CI
 on:
   push:
     branches: [master]
@@ -24,7 +24,7 @@ permissions:
 jobs:
   detect_image_changes:
     name: Detect baseline image changes
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     outputs:
       image_changed: ${{ steps.detect.outputs.image_changed }}
     steps:
@@ -53,15 +53,33 @@ jobs:
           else
             echo "image_changed=false" >> "$GITHUB_OUTPUT"
           fi
-  build-and-test:
-    name: Build and Test (${{ matrix.preset }})
+  check:
+    name: ${{ matrix.name }} (${{ matrix.arch }})
     strategy:
+      fail-fast: false
       matrix:
-        preset: [release, asan]
+        preset: [release, dev]
+        arch: [amd64, arm64]
+        include:
+          - preset: release
+            name: Release
+          - preset: dev
+            name: Debug
+          - name: Sanitizers
+            preset: asan
+            arch: amd64
+          - name: Clang-Tidy
+            preset: ""
+            tool: tidy
+            arch: amd64
+          - name: Cppcheck
+            preset: ""
+            tool: cppcheck
+            arch: amd64
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     needs: detect_image_changes
     if: needs.detect_image_changes.outputs.image_changed != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     container:
@@ -73,34 +91,8 @@ jobs:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Configure, build and test
+        if: matrix.preset
         run: cmake --workflow --preset ${{ matrix.preset }}
-  clang-tidy:
-    name: Clang-Tidy Analysis
-    runs-on: ubuntu-26.04
-    needs: detect_image_changes
-    if: needs.detect_image_changes.outputs.image_changed != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
-    container:
-      image: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-baseline-builder:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'latest' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Run clang-tidy
-        run: make tidy
-  cppcheck:
-    name: Cppcheck Analysis
-    runs-on: ubuntu-26.04
-    needs: detect_image_changes
-    if: needs.detect_image_changes.outputs.image_changed != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
-    container:
-      image: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-baseline-builder:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'latest' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Run cppcheck
-        run: make cppcheck
+      - name: Run analysis
+        if: matrix.tool
+        run: make ${{ matrix.tool }}
