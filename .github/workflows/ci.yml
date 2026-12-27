@@ -31,31 +31,37 @@ jobs:
   check:
     needs: prepare
     concurrency:
-      group: ci-${{ github.ref }}-${{ matrix.name }}-${{ matrix.arch }}
+      group: ci-${{ github.ref }}-${{ matrix.name }}-${{ matrix.compiler }}-${{ matrix.arch }}
       cancel-in-progress: true
-    name: ${{ matrix.name }} (${{ matrix.arch }})
+    name: ${{ matrix.name }} (${{ matrix.compiler }}, ${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         preset: [release, dev]
         arch: [amd64, arm64]
+        compiler: [GCC, Clang]
         include:
           - preset: release
             name: Release
           - preset: dev
             name: Debug
           - name: Sanitizers
+            compiler: GCC
             preset: asan
             arch: amd64
           - name: Clang-Tidy
             preset: ""
+            compiler: Clang
             tool: tidy
             arch: amd64
           - name: Cppcheck
             preset: ""
+            compiler: GCC
             tool: cppcheck
             arch: amd64
     env:
+      CC: ${{ matrix.compiler == 'Clang' && 'clang' || 'gcc-16' }}
+      CXX: ${{ matrix.compiler == 'Clang' && 'clang++' || 'g++-16' }}
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
