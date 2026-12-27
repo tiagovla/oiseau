@@ -11,6 +11,10 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
+#ifndef SPDLOG_USE_STD_FORMAT
+#include <spdlog/fmt/ostr.h>
+#endif
+
 #include <format>
 #include <sstream>
 #include <xtensor/containers/xarray.hpp>
@@ -77,3 +81,8 @@ struct std::formatter<xt::xarray<T>> {
     return std::format_to(ctx.out(), "{}", ss.str());
   }
 };
+
+#ifndef SPDLOG_USE_STD_FORMAT
+template <typename T>
+struct fmt::formatter<xt::xarray<T>> : fmt::ostream_formatter {};
+#endif
