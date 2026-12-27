@@ -54,16 +54,10 @@ jobs:
             echo "image_changed=false" >> "$GITHUB_OUTPUT"
           fi
   build-and-test:
-    name: Build and Test (${{ matrix.build }})
+    name: Build and Test (${{ matrix.preset }})
     strategy:
       matrix:
-        include:
-          - build: Release
-            shared: "OFF"
-            sanitizers: "OFF"
-          - build: Debug
-            shared: "ON"
-            sanitizers: "ON"
+        preset: [release, asan]
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
@@ -78,19 +72,8 @@ jobs:
         with:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Configure CMake
-        run: |
-          cmake -S . -B build \
-            -G Ninja \
-            -DOISEAU_BUILD_DOCS=OFF \
-            -DOISEAU_BUILD_COVERAGE=OFF \
-            -DCMAKE_BUILD_TYPE=${{ matrix.build }} \
-            -DOISEAU_BUILD_SHARED=${{ matrix.shared }} \
-            -DOISEAU_SANITIZERS=${{ matrix.sanitizers }}
-      - name: Build with Ninja
-        run: cmake --build build -- -j$(nproc)
-      - name: Run tests
-        run: ctest --test-dir build --parallel --output-on-failure
+      - name: Configure, build and test
+        run: cmake --workflow --preset ${{ matrix.preset }}
   clang-tidy:
     name: Clang-Tidy Analysis
     runs-on: ubuntu-26.04
@@ -104,19 +87,8 @@ jobs:
         with:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Configure CMake
-        run: |
-          cmake -S . -B build \
-            -G Ninja \
-            -DOISEAU_BUILD_DOCS=OFF \
-            -DOISEAU_BUILD_COVERAGE=OFF \
-            -DOISEAU_BUILD_SHARED=OFF
       - name: Run clang-tidy
-        run: |
-          echo "Running clang-tidy on .cpp files in src/..."
-          find src -name '*.cpp' -print0 | \
-            xargs -0 -r -n 1 -P $(nproc) \
-            clang-tidy -p build
+        run: make tidy
   cppcheck:
     name: Cppcheck Analysis
     runs-on: ubuntu-26.04
@@ -131,16 +103,4 @@ jobs:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Run cppcheck
-        run: |
-          cppcheck \
-            --enable=all \
-            --std=c++23 \
-            --suppress=missingInclude \
-            --suppress=unmatchedSuppression \
-            --suppress=missingIncludeSystem \
-            --suppress=unusedFunction \
-            --suppress=returnByReference \
-            --error-exitcode=2 \
-            --check-level=exhaustive \
-            src \
-            -I src -I include
+        run: make cppcheck
