@@ -31,6 +31,7 @@ if(OISEAU_USE_SYSTEM_DEPS)
     endif()
 endif()
 
+set(SPDLOG_INSTALL ON CACHE BOOL "Install spdlog with Oiseau" FORCE)
 set(SPDLOG_FMT_EXTERNAL OFF)
 set(SPDLOG_USE_STD_FORMAT ON)
 

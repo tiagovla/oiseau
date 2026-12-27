@@ -17,6 +17,7 @@ function(oiseau_add_openblas)
 
     FetchContent_Declare(
         openblas
+        EXCLUDE_FROM_ALL
         GIT_REPOSITORY https://github.com/OpenMathLib/OpenBLAS.git
         GIT_TAG ${OPENBLAS_VERSION}
         GIT_SHALLOW 1

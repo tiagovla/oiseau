@@ -75,7 +75,8 @@ option(
 # Dependencies
 # ------------------------------------------------------------------------------
 
-add_subdirectory(vendor EXCLUDE_FROM_ALL)
+include(GNUInstallDirs)
+add_subdirectory(vendor)
 
 # ------------------------------------------------------------------------------
 # Library Target
@@ -121,13 +122,17 @@ set_property(
         COMPILE_DEFINITIONS
             OISEAU_DEFAULT_LOG_LEVEL=SPDLOG_LEVEL_${OISEAU_LOG_LEVEL}
 )
-target_link_libraries(oiseau PRIVATE oiseau_deps PUBLIC xtensor spdlog::spdlog)
+target_link_libraries(
+    oiseau
+    PRIVATE "$<BUILD_INTERFACE:oiseau_deps>"
+    PUBLIC xtensor spdlog::spdlog
+)
 target_include_directories(
     oiseau
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 if(OISEAU_BUILD_PLOTTING)
     include(vendor/nanobind.cmake)
@@ -149,44 +154,18 @@ if(OISEAU_BUILD_PLOTTING)
     elseif(UNIX)
         set_property(TARGET oiseau-plotting PROPERTY INSTALL_RPATH "$ORIGIN")
     endif()
-    install(TARGETS oiseau-plotting)
 endif()
 
 add_subdirectory(src)
 
 # ------------------------------------------------------------------------------
-# Install the library
+# CMake modules
 # ------------------------------------------------------------------------------
 
-install(
-    TARGETS oiseau
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin
-    INCLUDES DESTINATION include
-)
-if(TARGET openblas_static AND NOT BUILD_SHARED_LIBS)
-    install(TARGETS openblas_static ARCHIVE DESTINATION lib)
-endif()
-
-install(
-    DIRECTORY include/
-    DESTINATION include
-    FILES_MATCHING
-    PATTERN "*.hpp"
-    PATTERN "plotting" EXCLUDE
-)
-if(OISEAU_BUILD_PLOTTING)
-    install(
-        DIRECTORY include/oiseau/plotting
-        DESTINATION include/oiseau
-        FILES_MATCHING
-        PATTERN "*.hpp"
-    )
-endif()
-
-# CMAKE Modules
-
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
+    include(Installation)
+endif()
 
 # ------------------------------------------------------------------------------
 # Optional Subdirectories

@@ -50,10 +50,4 @@ if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     endif()
     nanobind_build_library(${OISEAU_NANOBIND_TARGET})
     target_link_libraries(${OISEAU_NANOBIND_TARGET} PRIVATE Python::Python)
-    install(
-        TARGETS ${OISEAU_NANOBIND_TARGET}
-        ARCHIVE DESTINATION lib
-        LIBRARY DESTINATION lib
-        RUNTIME DESTINATION bin
-    )
 endif()

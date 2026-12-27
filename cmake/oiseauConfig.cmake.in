@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+#
+# This file is part of oiseau (https://github.com/tiagovla/oiseau)
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(xtensor 0.27.2 CONFIG)
+find_dependency(spdlog 1.14 CONFIG)
+
+if(NOT TARGET oiseau::oiseau)
+    include("${CMAKE_CURRENT_LIST_DIR}/OiseauTargets.cmake")
+    if("@OISEAU_INSTALL_OPENBLAS@")
+        set_and_check(
+            _oiseau_blas
+            "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@CMAKE_STATIC_LIBRARY_PREFIX@oiseau_openblas@CMAKE_STATIC_LIBRARY_SUFFIX@"
+        )
+        target_link_libraries(oiseau::oiseau INTERFACE "${_oiseau_blas}")
+    elseif(NOT "@BUILD_SHARED_LIBS@")
+        find_dependency(LAPACK)
+        if("@OISEAU_NEEDS_CBLAS@")
+            find_library(_oiseau_cblas NAMES cblas openblas REQUIRED)
+            target_link_libraries(oiseau::oiseau INTERFACE "${_oiseau_cblas}")
+        endif()
+        target_link_libraries(oiseau::oiseau INTERFACE LAPACK::LAPACK)
+    endif()
+endif()
+
+if("plotting" IN_LIST oiseau_FIND_COMPONENTS AND "@OISEAU_BUILD_PLOTTING@")
+    find_dependency(
+        Python
+        @Python_VERSION_MAJOR@.@Python_VERSION_MINOR@
+        EXACT
+        COMPONENTS
+        Development
+    )
+    include("${CMAKE_CURRENT_LIST_DIR}/OiseauPlottingTargets.cmake")
+    set(oiseau_plotting_FOUND TRUE)
+endif()
+check_required_components(oiseau)
