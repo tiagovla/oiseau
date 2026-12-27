@@ -8,74 +8,10 @@ cmake_minimum_required(VERSION 3.29)
 
 project(oiseau VERSION 0.1.0 LANGUAGES C CXX)
 
-# ------------------------------------------------------------------------------
-# Build Configuration
-# ------------------------------------------------------------------------------
-
-# Enable compile commands for tools like clangd
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-# Oiseau uses headers throughout.
-set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-# Default to Debug build if not specified
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE
-        "Debug"
-        CACHE STRING
-        "Choose the type of build: Debug, Release, RelWithDebInfo, MinSizeRel."
-        FORCE
-    )
-endif()
-
-# ------------------------------------------------------------------------------
-# Build Options
-# ------------------------------------------------------------------------------
-
-option(
-    OISEAU_SANITIZERS
-    "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
-    OFF
-)
-option(OISEAU_USE_SYSTEM_DEPS "Prefer compatible installed dependencies" OFF)
-option(OISEAU_BUILD_PLOTTING "Build Python-backed C++ plotting support" ON)
-option(OISEAU_BUILD_DEMO "Build demo applications" ON)
-option(OISEAU_BUILD_TEST "Build unit tests" ON)
-option(OISEAU_BUILD_DOCS "Build documentation" OFF)
-option(OISEAU_BUILD_BENCHMARK "Build benchmarks" OFF)
-option(OISEAU_BUILD_COVERAGE "Build with coverage" OFF)
-option(
-    OISEAU_COVERAGE_AUTO_INSTALL_GCOVR
-    "Install the required gcovr version into the build directory when needed"
-    ON
-)
-if(DEFINED OISEAU_BUILD_SHARED)
-    set(BUILD_SHARED_LIBS
-        "${OISEAU_BUILD_SHARED}"
-        CACHE BOOL
-        "Build shared libraries"
-        FORCE
-    )
-    unset(OISEAU_BUILD_SHARED CACHE)
-endif()
-option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
-option(
-    OISEAU_USE_BUNDLED_OPENBLAS
-    "Use bundled static OpenBLAS instead of system BLAS"
-    OFF
-)
-option(
-    OISEAU_PRECOMPILE_HEADERS
-    "Precompile common STL and xtensor headers"
-    OFF
-)
-
-# ------------------------------------------------------------------------------
-# Dependencies
-# ------------------------------------------------------------------------------
-
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(GNUInstallDirs)
+include(Options)
+
 add_subdirectory(vendor)
 
 # ------------------------------------------------------------------------------
@@ -162,7 +98,6 @@ add_subdirectory(src)
 # CMake modules
 # ------------------------------------------------------------------------------
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     include(Installation)
 endif()
@@ -203,46 +138,5 @@ if(OISEAU_BUILD_DOCS AND OISEAU_BUILD_TEST)
     add_subdirectory(website)
 endif()
 
-set(OISEAU_ENABLED_FEATURES "")
-if(OISEAU_BUILD_PLOTTING)
-    list(APPEND OISEAU_ENABLED_FEATURES plotting)
-endif()
-if(OISEAU_BUILD_DEMO)
-    list(APPEND OISEAU_ENABLED_FEATURES demos)
-endif()
-if(OISEAU_BUILD_TEST)
-    list(APPEND OISEAU_ENABLED_FEATURES tests)
-endif()
-if(OISEAU_BUILD_BENCHMARK)
-    list(APPEND OISEAU_ENABLED_FEATURES benchmarks)
-endif()
-if(OISEAU_BUILD_DOCS)
-    list(APPEND OISEAU_ENABLED_FEATURES docs)
-endif()
-if(OISEAU_BUILD_COVERAGE)
-    list(APPEND OISEAU_ENABLED_FEATURES coverage)
-endif()
-if(OISEAU_ENABLED_FEATURES)
-    list(JOIN OISEAU_ENABLED_FEATURES ", " OISEAU_FEATURES_TEXT)
-else()
-    set(OISEAU_FEATURES_TEXT "core only")
-endif()
-
-if(BUILD_SHARED_LIBS)
-    set(OISEAU_LIBRARY_KIND "shared")
-else()
-    set(OISEAU_LIBRARY_KIND "static")
-endif()
-
-string(
-    CONCAT OISEAU_CONFIG_SUMMARY
-    "  version   ${PROJECT_VERSION}\n"
-    "  build     ${CMAKE_BUILD_TYPE} / ${OISEAU_LIBRARY_KIND}\n"
-    "  enabled   ${OISEAU_FEATURES_TEXT}"
-)
-if(OISEAU_BUILD_COVERAGE)
-    string(APPEND OISEAU_CONFIG_SUMMARY "\n  coverage  ${GCOVR_VERSION_LINE}")
-endif()
-
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OiseauBanner.cmake")
-message(NOTICE "${OISEAU_CONFIG_SUMMARY}")
+include(OiseauBanner)
+include(Summary)
