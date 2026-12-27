@@ -24,6 +24,13 @@ if(NOT OISEAU_LOG_LEVEL IN_LIST OISEAU_LOG_LEVELS)
 endif()
 set(OISEAU_LOG_LEVEL "${OISEAU_LOG_LEVEL}" PARENT_SCOPE)
 
+if(OISEAU_USE_SYSTEM_DEPS)
+    find_package(spdlog 1.14 CONFIG QUIET GLOBAL)
+    if(TARGET spdlog::spdlog)
+        return()
+    endif()
+endif()
+
 set(SPDLOG_FMT_EXTERNAL OFF)
 set(SPDLOG_USE_STD_FORMAT ON)
 

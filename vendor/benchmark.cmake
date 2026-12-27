@@ -4,6 +4,13 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+if(OISEAU_USE_SYSTEM_DEPS)
+    find_package(benchmark 1.8 CONFIG QUIET GLOBAL)
+    if(TARGET benchmark::benchmark)
+        return()
+    endif()
+endif()
+
 set(BENCHMARK_ENABLE_TESTING OFF)
 
 FetchContent_Declare(

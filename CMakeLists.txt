@@ -38,6 +38,7 @@ option(
     "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
     OFF
 )
+option(OISEAU_USE_SYSTEM_DEPS "Prefer compatible installed dependencies" OFF)
 option(OISEAU_BUILD_PLOTTING "Build Python-backed C++ plotting support" ON)
 option(OISEAU_BUILD_DEMO "Build demo applications" ON)
 option(OISEAU_BUILD_TEST "Build unit tests" ON)

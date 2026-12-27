@@ -28,14 +28,19 @@ else()
     endif()
 endif()
 
-include(FetchContent)
-FetchContent_Declare(
-    nanobind
-    GIT_REPOSITORY https://github.com/wjakob/nanobind.git
-    GIT_TAG v3.1.0
-    GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(nanobind)
+if(OISEAU_USE_SYSTEM_DEPS)
+    find_package(nanobind 3.1 CONFIG QUIET)
+endif()
+if(NOT nanobind_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(
+        nanobind
+        GIT_REPOSITORY https://github.com/wjakob/nanobind.git
+        GIT_TAG v3.1.0
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(nanobind)
+endif()
 
 if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     set(OISEAU_NANOBIND_TARGET nanobind-static)

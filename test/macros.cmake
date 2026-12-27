@@ -8,7 +8,7 @@ macro(add_test test_name)
     add_executable(${test_name} ${ARGN})
     target_link_libraries(
         ${test_name}
-        PRIVATE gtest gtest_main oiseau oiseau_deps
+        PRIVATE GTest::gtest GTest::gtest_main oiseau oiseau_deps
     )
     set_target_properties(
         ${test_name}
