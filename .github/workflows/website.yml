@@ -5,62 +5,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Deploy to GitHub Pages
 on:
-  push:
-    branches: [master]
-    paths-ignore:
-      - .github/docker/oiseau-baseline-builder/**
-      - .github/workflows/docker-builder.yml
   workflow_dispatch:
-  workflow_run:
-    workflows: [oiseau-baseline-builder]
-    branches: [master]
-    types: [completed]
+  workflow_call:
+    inputs:
+      image:
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency: github-pages
 jobs:
-  detect_image_changes:
-    name: Detect baseline image changes
-    runs-on: ubuntu-24.04
-    outputs:
-      image_changed: ${{ steps.detect.outputs.image_changed }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Check changed paths
-        id: detect
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
-            echo "image_changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if ! changed_files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null); then
-            echo "::warning::Could not compare $BEFORE with $GITHUB_SHA; using the current baseline image."
-            echo "image_changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if grep -Eq '^(\.github/docker/oiseau-baseline-builder/|\.github/workflows/docker-builder\.yml$)' <<< "$changed_files"; then
-            echo "image_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "image_changed=false" >> "$GITHUB_OUTPUT"
-          fi
   build:
+    permissions:
+      contents: read
+      pages: read
     name: Build and Upload Site
     runs-on: ubuntu-24.04
-    needs: detect_image_changes
-    if: needs.detect_image_changes.outputs.image_changed != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     container:
-      image: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-baseline-builder:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'latest' }}
+      image: ${{ inputs.image || format('ghcr.io/{0}/oiseau-baseline-builder:latest', vars.OISEAU_IMAGE_OWNER || github.repository_owner) }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/checkout@v7
       - name: Build the website
         run: cmake --workflow --preset website
       - name: Setup Pages
