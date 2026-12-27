@@ -15,5 +15,8 @@ macro(add_test test_name)
         PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/test
     )
     target_include_directories(${test_name} PRIVATE ${CMAKE_SOURCE_DIR}/test)
+    if(TARGET coverage)
+        add_dependencies(coverage ${test_name})
+    endif()
     gtest_discover_tests(${test_name})
 endmacro()

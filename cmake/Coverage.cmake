@@ -4,9 +4,11 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Enable coverage flags
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --coverage")
+if(NOT OISEAU_BUILD_TEST)
+    message(FATAL_ERROR "Coverage requires OISEAU_BUILD_TEST=ON")
+endif()
+target_compile_options(oiseau PUBLIC "$<BUILD_INTERFACE:--coverage>")
+target_link_options(oiseau PUBLIC "$<BUILD_INTERFACE:--coverage>")
 
 # Check for the gcovr version required for coverage reports.
 set(OISEAU_GCOVR_VERSION "8.9")
@@ -173,7 +175,9 @@ add_custom_command(
     COMMAND
         ${CMAKE_COMMAND} -E echo
         "Running tests and generating coverage report..."
-    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+    COMMAND
+        ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+        --output-on-failure --no-tests=error
     COMMAND
         "${GCOVR_EXECUTABLE}" --gcov-executable "${OISEAU_GCOV_EXECUTABLE}"
         --gcov-object-directory "${CMAKE_BINARY_DIR}" --delete --filter

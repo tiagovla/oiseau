@@ -15,9 +15,8 @@ project(oiseau VERSION 0.1.0 LANGUAGES C CXX)
 # Enable compile commands for tools like clangd
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Require modern C++ standard
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Oiseau uses headers throughout.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Default to Debug build if not specified
@@ -197,17 +196,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 # Optional Subdirectories
 # ------------------------------------------------------------------------------
 if(OISEAU_SANITIZERS)
-    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        message(FATAL_ERROR "OISEAU_SANITIZERS requires GCC or Clang")
-    endif()
-    target_compile_options(
-        oiseau
-        PUBLIC
-            -fsanitize=address,undefined
-            -fno-sanitize-recover=all
-            -fno-omit-frame-pointer
-    )
-    target_link_options(oiseau PUBLIC -fsanitize=address,undefined)
+    include(Sanitizers)
 endif()
 
 if(OISEAU_BUILD_COVERAGE)

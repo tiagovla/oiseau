@@ -7,6 +7,9 @@
 include(GoogleTest)
 
 if(TARGET oiseau_tfsf_1d)
+    if(TARGET coverage)
+        add_dependencies(coverage oiseau_tfsf_1d)
+    endif()
     add_test(NAME test_tfsf.dielectric_reflection COMMAND oiseau_tfsf_1d)
 endif()
 
