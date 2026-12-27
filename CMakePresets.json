@@ -64,12 +64,22 @@
       "cacheVariables": {
         "OISEAU_BUILD_DEMO": "OFF",
         "OISEAU_BUILD_TEST": "OFF",
-        "OISEAU_BUILD_BENCHMARK": "ON"
+        "OISEAU_BUILD_BENCHMARK": "ON",
+        "OISEAU_BUILD_PLOTTING": "OFF"
       }
     },
     {
       "name": "tidy",
       "inherits": "base"
+    },
+    {
+      "name": "scan-build",
+      "inherits": "base",
+      "cacheVariables": {
+        "OISEAU_BUILD_DEMO": "OFF",
+        "OISEAU_BUILD_TEST": "OFF",
+        "OISEAU_BUILD_PLOTTING": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -121,7 +131,7 @@
       },
       "execution": {
         "noTestsAction": "error",
-        "jobs": 0
+        "jobs": 4
       },
       "environment": {
         "OPENBLAS_NUM_THREADS": "1",
@@ -215,10 +225,6 @@
         },
         {
           "type": "build",
-          "name": "coverage"
-        },
-        {
-          "type": "build",
           "name": "report"
         }
       ]
@@ -228,10 +234,6 @@
       "steps": [
         {
           "type": "configure",
-          "name": "website"
-        },
-        {
-          "type": "build",
           "name": "website"
         },
         {
