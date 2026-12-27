@@ -39,11 +39,6 @@ if(OISEAU_BUILD_DOCS)
     include(doxygen.cmake)
 endif()
 
-# Create interface target for dependencies
-add_library(oiseau_deps INTERFACE)
-
 # Core dependencies
 include(xtensor.cmake)
 include(spdlog.cmake)
-
-target_link_libraries(oiseau_deps INTERFACE xtensor_stack spdlog::spdlog)

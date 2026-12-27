@@ -124,7 +124,7 @@ set_property(
 )
 target_link_libraries(
     oiseau
-    PRIVATE "$<BUILD_INTERFACE:oiseau_deps>"
+    PRIVATE "$<BUILD_INTERFACE:xtensor_stack>"
     PUBLIC xtensor spdlog::spdlog
 )
 target_include_directories(

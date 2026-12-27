@@ -6,10 +6,9 @@
 
 macro(add_benchmark benchmark_name)
     add_executable(${benchmark_name} ${ARGN})
-    target_link_libraries(${benchmark_name} PRIVATE oiseau oiseau_deps)
     target_link_libraries(
         ${benchmark_name}
-        PRIVATE benchmark::benchmark benchmark::benchmark_main
+        PRIVATE oiseau benchmark::benchmark benchmark::benchmark_main
     )
     set_target_properties(
         ${benchmark_name}
@@ -27,4 +26,10 @@ add_benchmark(
 add_benchmark(
     oiseau_benchmark_maxwell_cavity_l2_convergence
     benchmark_maxwell_cavity_l2_convergence.cpp
+)
+
+target_link_libraries(oiseau_benchmark_dot_layout PRIVATE xtensor_stack)
+target_link_libraries(
+    oiseau_benchmark_maxwell_cavity_l2_convergence
+    PRIVATE xtensor_stack
 )
