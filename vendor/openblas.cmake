@@ -5,6 +5,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 function(oiseau_add_openblas)
+    if(OISEAU_OPENBLAS_ROOT)
+        set(OPENBLAS_ARCHIVE "${OISEAU_OPENBLAS_ROOT}/lib/libopenblas.a")
+        set(OPENBLAS_INCLUDE_DIR "${OISEAU_OPENBLAS_ROOT}/include")
+        if(
+            NOT EXISTS "${OPENBLAS_ARCHIVE}"
+            OR NOT IS_DIRECTORY "${OPENBLAS_INCLUDE_DIR}"
+        )
+            message(
+                FATAL_ERROR
+                "OISEAU_OPENBLAS_ROOT must contain lib/libopenblas.a and include/"
+            )
+        endif()
+        add_library(openblas_static STATIC IMPORTED GLOBAL)
+        set_target_properties(
+            openblas_static
+            PROPERTIES
+                IMPORTED_LOCATION "${OPENBLAS_ARCHIVE}"
+                INTERFACE_INCLUDE_DIRECTORIES "${OPENBLAS_INCLUDE_DIR}"
+        )
+        return()
+    endif()
+
     set(BUILD_STATIC_LIBS ON)
     set(BUILD_SHARED_LIBS OFF)
     set(BUILD_TESTING OFF)

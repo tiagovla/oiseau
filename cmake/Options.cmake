@@ -61,6 +61,7 @@ option(
     "Use bundled static OpenBLAS instead of system BLAS"
     OFF
 )
+set(OISEAU_OPENBLAS_ROOT "" CACHE PATH "Prefix of a prebuilt static OpenBLAS")
 option(
     OISEAU_PRECOMPILE_HEADERS
     "Precompile common STL and xtensor headers"
