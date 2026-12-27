@@ -26,6 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     liblapack-dev \
     libomp-dev \
     libopenblas-dev \
+    libspdlog-dev \
     ninja-build \
     nodejs \
     pkg-config \

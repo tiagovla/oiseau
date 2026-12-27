@@ -45,6 +45,10 @@ jobs:
             name: Release
           - preset: dev
             name: Debug
+          - name: Core with system dependencies
+            preset: core
+            compiler: GCC
+            arch: amd64
           - name: Sanitizers
             compiler: GCC
             preset: asan
@@ -73,8 +77,22 @@ jobs:
         with:
           repository: ${{ vars.OISEAU_REPOSITORY || github.repository }}
       - name: Configure, build and test
-        if: matrix.preset
+        if: matrix.preset && matrix.preset != 'core'
         run: cmake --workflow --preset ${{ matrix.preset }}
+      - name: Build core without Python
+        if: matrix.preset == 'core'
+        run: |
+          cmake --preset release -B build/core -DOISEAU_USE_SYSTEM_DEPS=ON \
+            -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF -DOISEAU_BUILD_TEST=OFF
+          cmake --build build/core
+      - name: Test relocated CMake package
+        if: matrix.preset == 'core' || matrix.preset == 'release' || matrix.preset == 'dev'
+        run: |
+          cmake --install build/${{ matrix.preset }} --prefix "$PWD/build/stage"
+          mv build/stage build/prefix
+          cmake -S test/consumer -B build/consumer -G Ninja -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+          cmake --build build/consumer
+          build/consumer/consumer
       - name: Run analysis
         if: matrix.tool
         run: make ${{ matrix.tool }}
