@@ -12,9 +12,4 @@ file(
     "oiseau/mesh/*.cpp"
     "oiseau/utils/*.cpp"
 )
-if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
-    file(GLOB OISEAU_PLOTTING_SOURCES CONFIGURE_DEPENDS "oiseau/plotting/*.cpp")
-    list(APPEND OISEAU_CORE_SOURCES ${OISEAU_PLOTTING_SOURCES})
-endif()
-
 set(OISEAU_CORE_SOURCES ${OISEAU_CORE_SOURCES} PARENT_SCOPE)

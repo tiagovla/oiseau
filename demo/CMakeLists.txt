@@ -14,8 +14,18 @@ file(
 
 foreach(demo_source IN LISTS OISEAU_DEMO_SOURCES)
     get_filename_component(demo_name "${demo_source}" NAME_WE)
+    set(demo_library oiseau::oiseau)
+    if(demo_name STREQUAL "plotting" OR demo_name MATCHES "^dev")
+        if(NOT TARGET oiseau::plotting)
+            continue()
+        endif()
+        set(demo_library oiseau::plotting)
+    endif()
     add_executable(oiseau_${demo_name} "${demo_source}")
-    target_link_libraries(oiseau_${demo_name} PRIVATE oiseau oiseau_deps)
+    target_link_libraries(
+        oiseau_${demo_name}
+        PRIVATE ${demo_library} oiseau_deps
+    )
     set_target_properties(
         oiseau_${demo_name}
         PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/demo

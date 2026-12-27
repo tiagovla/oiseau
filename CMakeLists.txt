@@ -39,6 +39,7 @@ option(
     "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
     OFF
 )
+option(OISEAU_BUILD_PLOTTING "Build Python-backed C++ plotting support" ON)
 option(OISEAU_BUILD_DEMO "Build demo applications" ON)
 option(OISEAU_BUILD_TEST "Build unit tests" ON)
 option(OISEAU_BUILD_DOCS "Build documentation" OFF)
@@ -130,8 +131,32 @@ target_include_directories(
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
 )
-if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
+if(OISEAU_BUILD_PLOTTING)
     include(vendor/nanobind.cmake)
+    add_library(
+        oiseau-plotting
+        src/oiseau/plotting/pyplot.cpp
+        src/oiseau/plotting/tripcolor.cpp
+        src/oiseau/plotting/triplot.cpp
+    )
+    add_library(oiseau::plotting ALIAS oiseau-plotting)
+    set_target_properties(
+        oiseau-plotting
+        PROPERTIES EXPORT_NAME plotting POSITION_INDEPENDENT_CODE ON
+    )
+    target_link_libraries(
+        oiseau-plotting
+        PUBLIC oiseau Python::Python ${OISEAU_NANOBIND_TARGET}
+    )
+    if(APPLE)
+        set_property(
+            TARGET oiseau-plotting
+            PROPERTY INSTALL_RPATH "@loader_path"
+        )
+    elseif(UNIX)
+        set_property(TARGET oiseau-plotting PROPERTY INSTALL_RPATH "$ORIGIN")
+    endif()
+    install(TARGETS oiseau-plotting)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -148,7 +173,21 @@ if(TARGET openblas_static AND NOT BUILD_SHARED_LIBS)
     install(TARGETS openblas_static ARCHIVE DESTINATION lib)
 endif()
 
-install(DIRECTORY include/ DESTINATION include FILES_MATCHING PATTERN "*.hpp")
+install(
+    DIRECTORY include/
+    DESTINATION include
+    FILES_MATCHING
+    PATTERN "*.hpp"
+    PATTERN "plotting" EXCLUDE
+)
+if(OISEAU_BUILD_PLOTTING)
+    install(
+        DIRECTORY include/oiseau/plotting
+        DESTINATION include/oiseau
+        FILES_MATCHING
+        PATTERN "*.hpp"
+    )
+endif()
 
 # CMAKE Modules
 
@@ -201,6 +240,9 @@ if(OISEAU_BUILD_DOCS AND OISEAU_BUILD_TEST)
 endif()
 
 set(OISEAU_ENABLED_FEATURES "")
+if(OISEAU_BUILD_PLOTTING)
+    list(APPEND OISEAU_ENABLED_FEATURES plotting)
+endif()
 if(OISEAU_BUILD_DEMO)
     list(APPEND OISEAU_ENABLED_FEATURES demos)
 endif()

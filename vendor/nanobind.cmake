@@ -42,22 +42,9 @@ if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     if(BUILD_SHARED_LIBS)
         # The library and its callers must use the same nanobind runtime.
         set(OISEAU_NANOBIND_TARGET nanobind)
-        if(APPLE)
-            set_property(
-                TARGET oiseau
-                APPEND
-                PROPERTY INSTALL_RPATH "@loader_path"
-            )
-        elseif(UNIX)
-            set_property(TARGET oiseau APPEND PROPERTY INSTALL_RPATH "$ORIGIN")
-        endif()
     endif()
     nanobind_build_library(${OISEAU_NANOBIND_TARGET})
     target_link_libraries(${OISEAU_NANOBIND_TARGET} PRIVATE Python::Python)
-    target_link_libraries(
-        oiseau_deps
-        INTERFACE ${OISEAU_NANOBIND_TARGET} Python::Python
-    )
     install(
         TARGETS ${OISEAU_NANOBIND_TARGET}
         ARCHIVE DESTINATION lib
