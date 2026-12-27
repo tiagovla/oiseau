@@ -3,16 +3,24 @@
 # This file is part of oiseau (https://github.com/tiagovla/oiseau)
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Dev Python Wheel
+name: Python wheel
 on:
   push:
     branches: [master]
-concurrency:
-  group: python-dev-wheel
+  pull_request:
+    branches: [master]
+    paths:
+      - python/**
+      - include/**
+      - src/**
+      - vendor/**
+      - cmake/**
+      - CMakeLists.txt
+      - .github/workflows/python.yml
 permissions:
-  contents: write
+  contents: read
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -33,6 +41,26 @@ jobs:
           CIBW_TEST_GROUPS: dev
           CIBW_TEST_SOURCES: python/test
           CIBW_TEST_COMMAND: python -m pytest -q python/test
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: wheel
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    concurrency: python-dev-wheel
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: wheelhouse
       - name: Update the dev prerelease
         shell: bash
         env:
