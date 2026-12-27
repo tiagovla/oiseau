@@ -6,3 +6,4 @@ python/.pytest_cache
 /demo/dev*
 /.env
 /.envrc
+/CMakeUserPresets.json

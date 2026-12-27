@@ -1,0 +1,257 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_SHARED_LIBS": "OFF",
+        "OISEAU_BUILD_DEMO": "ON",
+        "OISEAU_BUILD_TEST": "ON",
+        "OISEAU_BUILD_BENCHMARK": "OFF",
+        "OISEAU_BUILD_DOCS": "OFF",
+        "OISEAU_BUILD_COVERAGE": "OFF",
+        "OISEAU_PRECOMPILE_HEADERS": "OFF",
+        "OISEAU_SANITIZERS": "OFF"
+      }
+    },
+    {
+      "name": "dev",
+      "inherits": "base",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "OISEAU_PRECOMPILE_HEADERS": "ON",
+        "OISEAU_LOG_LEVEL": "DEBUG"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "OISEAU_SANITIZERS": "ON"
+      }
+    },
+    {
+      "name": "coverage",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/cov",
+      "cacheVariables": {
+        "OISEAU_BUILD_COVERAGE": "ON"
+      }
+    },
+    {
+      "name": "website",
+      "inherits": "coverage",
+      "binaryDir": "${sourceDir}/build/website",
+      "cacheVariables": {
+        "OISEAU_BUILD_DOCS": "ON"
+      }
+    },
+    {
+      "name": "benchmark",
+      "inherits": "release",
+      "cacheVariables": {
+        "OISEAU_BUILD_DEMO": "OFF",
+        "OISEAU_BUILD_TEST": "OFF",
+        "OISEAU_BUILD_BENCHMARK": "ON"
+      }
+    },
+    {
+      "name": "tidy",
+      "inherits": "base"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "report",
+      "configurePreset": "coverage",
+      "targets": [
+        "coverage"
+      ]
+    },
+    {
+      "name": "website",
+      "configurePreset": "website"
+    },
+    {
+      "name": "site",
+      "configurePreset": "website",
+      "targets": [
+        "website"
+      ]
+    },
+    {
+      "name": "benchmark",
+      "configurePreset": "benchmark"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "tests",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "jobs": 0
+      },
+      "environment": {
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1"
+      }
+    },
+    {
+      "name": "dev",
+      "inherits": "tests",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "release",
+      "inherits": "tests",
+      "configurePreset": "release"
+    },
+    {
+      "name": "asan",
+      "inherits": "tests",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "coverage",
+      "inherits": "tests",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "website",
+      "inherits": "tests",
+      "configurePreset": "website"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "dev",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "dev"
+        },
+        {
+          "type": "build",
+          "name": "dev"
+        },
+        {
+          "type": "test",
+          "name": "dev"
+        }
+      ]
+    },
+    {
+      "name": "release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
+        },
+        {
+          "type": "test",
+          "name": "release"
+        }
+      ]
+    },
+    {
+      "name": "asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "asan"
+        },
+        {
+          "type": "build",
+          "name": "asan"
+        },
+        {
+          "type": "test",
+          "name": "asan"
+        }
+      ]
+    },
+    {
+      "name": "coverage",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "coverage"
+        },
+        {
+          "type": "build",
+          "name": "coverage"
+        },
+        {
+          "type": "build",
+          "name": "report"
+        }
+      ]
+    },
+    {
+      "name": "website",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "website"
+        },
+        {
+          "type": "build",
+          "name": "website"
+        },
+        {
+          "type": "build",
+          "name": "site"
+        }
+      ]
+    },
+    {
+      "name": "benchmark",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "benchmark"
+        },
+        {
+          "type": "build",
+          "name": "benchmark"
+        }
+      ]
+    }
+  ]
+}
