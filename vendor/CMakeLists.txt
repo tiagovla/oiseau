@@ -23,7 +23,6 @@ set(XTL_VERSION 0.8.2)
 set(OPENBLAS_VERSION v0.3.34)
 
 # FetchContent options
-set(FETCHCONTENT_QUIET ON)
 set(FETCHCONTENT_UPDATES_DISCONNECTED OFF)
 
 # Optional dependencies
