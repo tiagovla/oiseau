@@ -80,9 +80,7 @@ add_subdirectory(vendor EXCLUDE_FROM_ALL)
 # Library Target
 # ------------------------------------------------------------------------------
 
-add_subdirectory(src)
-
-add_library(oiseau ${OISEAU_CORE_SOURCES})
+add_library(oiseau)
 add_library(oiseau::oiseau ALIAS oiseau)
 target_compile_features(oiseau PUBLIC cxx_std_23)
 set_target_properties(oiseau PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -132,12 +130,7 @@ target_include_directories(
 )
 if(OISEAU_BUILD_PLOTTING)
     include(vendor/nanobind.cmake)
-    add_library(
-        oiseau-plotting
-        src/oiseau/plotting/pyplot.cpp
-        src/oiseau/plotting/tripcolor.cpp
-        src/oiseau/plotting/triplot.cpp
-    )
+    add_library(oiseau-plotting)
     add_library(oiseau::plotting ALIAS oiseau-plotting)
     set_target_properties(
         oiseau-plotting
@@ -157,6 +150,8 @@ if(OISEAU_BUILD_PLOTTING)
     endif()
     install(TARGETS oiseau-plotting)
 endif()
+
+add_subdirectory(src)
 
 # ------------------------------------------------------------------------------
 # Install the library
