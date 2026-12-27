@@ -4,30 +4,28 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-file(
-    GLOB OISEAU_DEMO_SOURCES
-    CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/wave_propagation/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/pec_cavity/*.cpp"
-)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/demo")
 
-foreach(demo_source IN LISTS OISEAU_DEMO_SOURCES)
-    get_filename_component(demo_name "${demo_source}" NAME_WE)
+set(demo_patterns "wave_propagation/*.cpp" "pec_cavity/*.cpp" "*.cpp")
+file(GLOB demo_sources CONFIGURE_DEPENDS ${demo_patterns})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${demo_sources})
+
+foreach(source IN LISTS demo_sources)
+    file(
+        STRINGS "${source}"
+        uses_plotting
+        LIMIT_COUNT 1
+        REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]oiseau/plotting/"
+    )
     set(demo_library oiseau::oiseau)
-    if(demo_name STREQUAL "plotting" OR demo_name MATCHES "^dev")
+    if(uses_plotting)
         if(NOT TARGET oiseau::plotting)
             continue()
         endif()
         set(demo_library oiseau::plotting)
     endif()
-    add_executable(oiseau_${demo_name} "${demo_source}")
-    target_link_libraries(
-        oiseau_${demo_name}
-        PRIVATE ${demo_library} oiseau_deps
-    )
-    set_target_properties(
-        oiseau_${demo_name}
-        PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/demo
-    )
+
+    get_filename_component(name "${source}" NAME_WE)
+    add_executable(oiseau_${name} "${source}")
+    target_link_libraries(oiseau_${name} PRIVATE ${demo_library} xtensor_stack)
 endforeach()
