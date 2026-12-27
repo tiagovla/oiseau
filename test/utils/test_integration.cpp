@@ -6,6 +6,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <xtensor/core/xmath.hpp>
 #include <xtensor/core/xtensor_forward.hpp>
@@ -45,6 +48,40 @@ TEST(IntegrationTest, TriangleCubatureIntegratesMonomials) {
     EXPECT_NEAR(y_integral, expected, 5e-14) << "y degree " << degree;
   }
 }
+
+class TabulatedTriangleCubatureTest : public ::testing::TestWithParam<int> {};
+
+TEST_P(TabulatedTriangleCubatureTest, IntegratesMixedMonomials) {
+  const int order = GetParam();
+  constexpr std::array<std::size_t, 28> point_counts{1,  3,   6,   6,   7,   12,  15,  16, 19, 25,
+                                                     28, 36,  40,  46,  54,  58,  66,  73, 82, 85,
+                                                     93, 100, 106, 118, 126, 138, 145, 225};
+  const auto moment = [](int degree) { return degree % 2 == 0 ? 2.0 / (degree + 1) : 0.0; };
+
+  const auto [nodes, weights] = integration::triangle_cubature(order);
+  ASSERT_EQ(nodes.dimension(), 2);
+  ASSERT_EQ(weights.dimension(), 1);
+  ASSERT_EQ(nodes.shape()[0], point_counts[order - 1]) << "order " << order;
+  ASSERT_EQ(nodes.shape()[1], 2) << "order " << order;
+  ASSERT_EQ(weights.size(), point_counts[order - 1]) << "order " << order;
+  EXPECT_NEAR(xt::sum(weights)(), 2.0, 1e-12) << "order " << order;
+
+  for (int r_degree = 0; r_degree <= order; ++r_degree) {
+    for (int s_degree = 0; r_degree + s_degree <= order; ++s_degree) {
+      double integral = 0.0;
+      for (std::size_t q = 0; q < weights.size(); ++q) {
+        integral += std::pow(nodes(q, 0), r_degree) * std::pow(nodes(q, 1), s_degree) * weights(q);
+      }
+      // Integrate s from -1 to -r, then use the moments of r on [-1, 1].
+      const double exact = std::pow(-1.0, s_degree + 1) *
+                           (moment(r_degree + s_degree + 1) - moment(r_degree)) / (s_degree + 1);
+      EXPECT_NEAR(integral, exact, 1e-12)
+          << "order " << order << ", monomial r^" << r_degree << " s^" << s_degree;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Tabulated, TabulatedTriangleCubatureTest, ::testing::Range(1, 29));
 
 TEST(IntegrationTest, TriangleCubatureRejectsNonPositiveOrders) {
   EXPECT_THROW(integration::triangle_cubature(-1), std::out_of_range);
