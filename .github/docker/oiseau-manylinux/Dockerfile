@@ -25,6 +25,7 @@ RUN set -eux; \
         -DBUILD_WITHOUT_LAPACKE=ON \
         -DC_LAPACK=ON \
         -DNOFORTRAN=ON \
+        -DTARGET=NEHALEM \
         -DDYNAMIC_ARCH=ON \
         -DINTERFACE64=OFF; \
     cmake --build /tmp/OpenBLAS-build --parallel 2; \
