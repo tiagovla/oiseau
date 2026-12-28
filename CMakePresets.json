@@ -35,6 +35,22 @@
       }
     },
     {
+      "name": "wasm",
+      "inherits": "release",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Emscripten",
+        "CMAKE_C_COMPILER": "emcc",
+        "CMAKE_CXX_COMPILER": "em++",
+        "CMAKE_CXX_FLAGS": "-fexceptions",
+        "OISEAU_WASM_BUILD": "ON",
+        "OISEAU_USE_BUNDLED_OPENBLAS": "ON",
+        "OISEAU_BUILD_DEMO": "OFF",
+        "OISEAU_BUILD_TEST": "OFF",
+        "OISEAU_BUILD_WASM_TEST": "ON",
+        "OISEAU_BUILD_PLOTTING": "OFF"
+      }
+    },
+    {
       "name": "asan",
       "inherits": "base",
       "cacheVariables": {
@@ -90,6 +106,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "wasm",
+      "configurePreset": "wasm"
     },
     {
       "name": "asan",
@@ -149,6 +169,11 @@
       "configurePreset": "release"
     },
     {
+      "name": "wasm",
+      "inherits": "tests",
+      "configurePreset": "wasm"
+    },
+    {
       "name": "asan",
       "inherits": "tests",
       "configurePreset": "asan"
@@ -196,6 +221,23 @@
         {
           "type": "test",
           "name": "release"
+        }
+      ]
+    },
+    {
+      "name": "wasm",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm"
+        },
+        {
+          "type": "build",
+          "name": "wasm"
+        },
+        {
+          "type": "test",
+          "name": "wasm"
         }
       ]
     },

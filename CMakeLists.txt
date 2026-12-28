@@ -12,6 +12,11 @@ list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(GNUInstallDirs)
 include(Options)
 
+if(OISEAU_BUILD_TEST OR OISEAU_BUILD_WASM_TEST)
+    include(CTest)
+    enable_testing()
+endif()
+
 add_subdirectory(vendor)
 if(OISEAU_BUILD_PLOTTING)
     include(vendor/nanobind.cmake)
@@ -19,7 +24,9 @@ endif()
 
 add_subdirectory(src)
 
-if(NOT OISEAU_BUILD_PYTHON_EXTENSION)
+if(OISEAU_WASM_BUILD)
+    add_subdirectory(wasm)
+elseif(NOT OISEAU_BUILD_PYTHON_EXTENSION)
     include(Installation)
 endif()
 
@@ -36,8 +43,6 @@ if(OISEAU_BUILD_DEMO)
 endif()
 
 if(OISEAU_BUILD_TEST)
-    include(CTest)
-    enable_testing()
     add_subdirectory(test)
 endif()
 

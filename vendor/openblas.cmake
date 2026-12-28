@@ -4,7 +4,11 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-function(oiseau_add_openblas)
+block()
+    if(OISEAU_EMSCRIPTEN_BUILD)
+        include("${CMAKE_CURRENT_LIST_DIR}/../wasm/vendor/openblas.cmake")
+    endif()
+
     if(OISEAU_OPENBLAS_ROOT)
         set(OPENBLAS_ARCHIVE "${OISEAU_OPENBLAS_ROOT}/lib/libopenblas.a")
         set(OPENBLAS_INCLUDE_DIR "${OISEAU_OPENBLAS_ROOT}/include")
@@ -45,6 +49,4 @@ function(oiseau_add_openblas)
         GIT_SHALLOW 1
     )
     FetchContent_MakeAvailable(openblas)
-endfunction()
-
-oiseau_add_openblas()
+endblock()
