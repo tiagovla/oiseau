@@ -25,11 +25,14 @@ gmsh = ["gmsh>=4.10.3,<5"]
 dev = ["pytest>=8.3,<9"]
 
 [build-system]
-requires = ["setuptools>=77", "ninja>=1.11.1.4"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
 
-[tool.setuptools]
-packages = ["oiseau", "oiseau.dg"]
+[tool.scikit-build]
+wheel.packages = ["oiseau"]
+wheel.exclude = ["oiseau/wrappers/**"]
+wheel.py-api = "cp313"
+install.components = ["python"]
 
 [tool.black]
 line-length = 100

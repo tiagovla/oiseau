@@ -50,25 +50,28 @@ endif()
 target_link_libraries(cpp PRIVATE oiseau xtensor_stack)
 
 install(TARGETS cpp LIBRARY DESTINATION oiseau COMPONENT python)
-
-if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
-    set(WHEEL_LICENSE_DIR "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/licenses")
-    configure_file(../LICENSE "${WHEEL_LICENSE_DIR}/Oiseau.txt" COPYONLY)
-    if(TARGET openblas_static)
-        if(OISEAU_OPENBLAS_ROOT)
-            set(OPENBLAS_LICENSE_DIR "${OISEAU_OPENBLAS_ROOT}")
-        else()
-            get_target_property(OPENBLAS_LICENSE_DIR openblas_static SOURCE_DIR)
-        endif()
-        configure_file(
-            "${OPENBLAS_LICENSE_DIR}/LICENSE"
-            "${WHEEL_LICENSE_DIR}/OpenBLAS.txt"
-            COPYONLY
-        )
-        configure_file(
-            "${OPENBLAS_LICENSE_DIR}/lapack-netlib/LICENSE"
-            "${WHEEL_LICENSE_DIR}/LAPACK.txt"
-            COPYONLY
-        )
+install(
+    FILES ../LICENSE
+    DESTINATION oiseau/licenses
+    RENAME Oiseau.txt
+    COMPONENT python
+)
+if(TARGET openblas_static)
+    if(OISEAU_OPENBLAS_ROOT)
+        set(OPENBLAS_LICENSE_DIR "${OISEAU_OPENBLAS_ROOT}")
+    else()
+        get_target_property(OPENBLAS_LICENSE_DIR openblas_static SOURCE_DIR)
     endif()
+    install(
+        FILES "${OPENBLAS_LICENSE_DIR}/LICENSE"
+        DESTINATION oiseau/licenses
+        RENAME OpenBLAS.txt
+        COMPONENT python
+    )
+    install(
+        FILES "${OPENBLAS_LICENSE_DIR}/lapack-netlib/LICENSE"
+        DESTINATION oiseau/licenses
+        RENAME LAPACK.txt
+        COMPONENT python
+    )
 endif()
