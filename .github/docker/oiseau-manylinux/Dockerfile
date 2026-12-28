@@ -27,7 +27,7 @@ RUN set -eux; \
         -DNOFORTRAN=ON \
         -DDYNAMIC_ARCH=ON \
         -DINTERFACE64=OFF; \
-    cmake --build /tmp/OpenBLAS-build --parallel; \
+    cmake --build /tmp/OpenBLAS-build --parallel 2; \
     cmake --install /tmp/OpenBLAS-build; \
     cp /tmp/OpenBLAS/LICENSE /opt/oiseau-openblas/LICENSE; \
     mkdir -p /opt/oiseau-openblas/lapack-netlib; \
