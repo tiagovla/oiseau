@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 .PHONY: all build configure test clean release asan coverage benchmark website serve
-.PHONY: check precommit cppcheck tidy scan-build
+.PHONY: check precommit cppcheck tidy scan-build wasm-cppcheck wasm-tidy
 
 PRESET ?= dev
 JOBS ?= $(shell nproc)
@@ -49,17 +49,28 @@ check: test precommit cppcheck tidy
 precommit:
 	@pre-commit run --all-files
 
-cppcheck:
+cppcheck: CPPCHECK_SOURCES = -I src -I include src
+wasm-cppcheck: CPPCHECK_SOURCES = --platform=unix32 -I include wasm
+cppcheck wasm-cppcheck:
 	@cppcheck --enable=all --std=c++23 --check-level=exhaustive --error-exitcode=2 \
 		--suppress=checkersReport --suppress=missingInclude --suppress=missingIncludeSystem \
 		--suppress=unmatchedSuppression --suppress=unusedFunction --suppress=returnByReference \
-		$(CPPCHECK_FLAGS) -I src -I include src
+		$(CPPCHECK_FLAGS) $(CPPCHECK_SOURCES)
 
 tidy: PRESET=tidy
 tidy:
 	@$(MAKE) configure PRESET="$(PRESET)"
 	@run-clang-tidy -p "$(BUILD_DIR)" -j "$(JOBS)" -quiet \
 		$(CLANG_TIDY_FLAGS) '/src/oiseau/.*\.cpp$$'
+
+wasm-tidy: PRESET=wasm
+wasm-tidy:
+	@$(MAKE) configure PRESET="$(PRESET)"
+	@sysroot="$$(em-config CACHE)/sysroot" && \
+	run-clang-tidy -p "$(BUILD_DIR)" -j "$(JOBS)" -quiet \
+		-extra-arg=--target=wasm32-unknown-emscripten -extra-arg="--sysroot=$$sysroot" \
+		-extra-arg=-isystem -extra-arg="$$sysroot/include/compat" \
+		$(CLANG_TIDY_FLAGS) '^$(CURDIR)/wasm/.*\.cpp$$'
 
 scan-build:
 	@scan-build --status-bugs --use-cc=clang --use-c++=clang++ --exclude _deps \
