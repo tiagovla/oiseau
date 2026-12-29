@@ -1,0 +1,263 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Code } from 'astro:components';
+import { codeTheme } from '../../../theme';
+import type { ShikiTransformer } from 'shiki';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import {
+  coverageFiles,
+  lineCoverage,
+  lineState,
+  percent,
+  metrics,
+  readSource,
+} from '../../../coverage';
+import { sitePath } from '../../../site';
+
+export function getStaticPaths() {
+  return coverageFiles.map((report) => ({
+    params: { path: report.file },
+    props: { report },
+  }));
+}
+
+const { report } = Astro.props;
+const lines = lineCoverage(report);
+const source = readSource(report.file).replace(/\r?\n$/, '');
+const transformer: ShikiTransformer = {
+  line(node, lineNumber) {
+    const metric = lines.get(lineNumber);
+    node.properties.id = `L${lineNumber}`;
+    node.properties['data-state'] = lineState(metric);
+    if (metric) node.properties.title = `${metric.hits} of ${metric.instances} instances ran`;
+    node.children = [
+      {
+        type: 'element',
+        tagName: 'a',
+        properties: {
+          className: ['coverage-line-number'],
+          href: `#L${lineNumber}`,
+          'aria-label': `Line ${lineNumber}`,
+        },
+        children: [{ type: 'text', value: String(lineNumber) }],
+      },
+      {
+        type: 'element',
+        tagName: 'span',
+        properties: { className: ['coverage-line-count'] },
+        children: [{ type: 'text', value: metric ? metric.count.toLocaleString() : '—' }],
+      },
+      {
+        type: 'element',
+        tagName: 'span',
+        properties: { className: ['coverage-line-branches'] },
+        children: [
+          {
+            type: 'text',
+            value: metric?.branchTotal ? `${metric.branchHits}/${metric.branchTotal}` : '—',
+          },
+        ],
+      },
+      {
+        type: 'element',
+        tagName: 'span',
+        properties: { className: ['coverage-line-code'] },
+        children: node.children,
+      },
+    ];
+  },
+};
+const functions = report.functions.toSorted(
+  (a, b) => a.lineno - b.lineno || a.demangled_name.localeCompare(b.demangled_name)
+);
+---
+
+<SiteLayout title={`${report.file} coverage – oiseau`}>
+  <section class="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 lg:px-8">
+    <a class="text-sm font-medium text-oiseau-teal hover:underline" href={sitePath('coverage/')}>
+      ← Coverage overview
+    </a>
+    <div class="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+      <div class="min-w-0">
+        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-oiseau-teal">
+          Source detail
+        </p>
+        <h1 class="mt-3 break-all text-3xl font-bold tracking-tight text-oiseau-ink sm:text-4xl">
+          {report.file}
+        </h1>
+      </div>
+      <a
+        class="shrink-0 rounded-lg border border-oiseau-line bg-oiseau-panel px-4 py-3 text-sm
+          font-semibold text-oiseau-teal hover:bg-oiseau-bar"
+        href={sitePath('coverage/functions/')}
+      >
+        Function index <span aria-hidden="true">→</span>
+      </a>
+    </div>
+    <div class="mt-7 grid gap-3 sm:grid-cols-3">
+      {metrics(report).map((metric) => (
+        <div class="rounded-xl border border-oiseau-line bg-oiseau-panel p-4">
+          <span class="text-sm text-oiseau-soft">{metric.name}</span>
+          <p class="mt-1 font-semibold text-oiseau-ink">
+            {percent(metric.value)}{' '}
+            {metric.value !== null && (
+              <span class="font-normal text-oiseau-soft">{metric.ratio}</span>
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
+
+    <section class="mt-9 overflow-hidden rounded-2xl border border-oiseau-line bg-oiseau-panel shadow-xl">
+      <div class="border-b border-oiseau-line px-5 py-4 sm:px-7">
+        <h2 class="text-xl font-semibold text-oiseau-ink">
+          Function index{' '}
+          <span class="ml-2 text-sm font-normal text-oiseau-soft">{functions.length}</span>
+        </h2>
+        <p class="mt-1 text-sm text-oiseau-soft">
+          Functions are linked to their first reported source line.
+        </p>
+      </div>
+      {functions.length ? (
+        <ul class="max-h-80 divide-y divide-oiseau-line overflow-y-auto">
+          {functions.map((entry) => (
+            <li>
+              <a
+                class="flex flex-col gap-1 px-5 py-3 hover:bg-oiseau-bar sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:px-7"
+                href={`#L${entry.lineno}`}
+              >
+                <span class="break-all text-sm text-oiseau-teal">{entry.demangled_name}</span>
+                <span class="shrink-0 text-xs tabular-nums text-oiseau-soft">
+                  line {entry.lineno} · {entry.execution_count.toLocaleString()} hits ·{' '}
+                  {percent(entry.blocks_percent)} blocks
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="px-5 py-4 text-sm text-oiseau-soft sm:px-7">No function records for this file.</p>
+      )}
+    </section>
+
+    <section class="mt-9 overflow-hidden rounded-2xl border border-oiseau-line bg-oiseau-code shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-oiseau-line px-5 py-4 sm:px-7">
+        <div>
+          <h2 class="text-xl font-semibold text-oiseau-ink">Source</h2>
+          <p class="mt-1 text-sm text-oiseau-soft">
+            Hits combine all instances of a line. Partial means only some instances ran.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-oiseau-ink">
+          <span>
+            <i class="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-400"></i>
+            covered
+          </span>
+          <span>
+            <i class="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300"></i>
+            partial
+          </span>
+          <span>
+            <i class="mr-1 inline-block h-2 w-2 rounded-full bg-rose-400"></i>
+            missed
+          </span>
+        </div>
+      </div>
+      <div class="coverage-code overflow-x-auto">
+        <div class="coverage-columns">
+          <span class="coverage-line-number">Line</span>
+          <span class="coverage-line-count">Hits</span>
+          <span class="coverage-line-branches">Branches</span>
+          <span>C++</span>
+        </div>
+        <Code code={source} lang="cpp" theme={codeTheme} transformers={[transformer]} />
+      </div>
+    </section>
+  </section>
+</SiteLayout>
+
+<style is:global>
+  .coverage-code pre {
+    margin: 0;
+    min-width: max-content;
+    padding: 0 0 1rem;
+    font: 0.875rem/1.65 var(--mono);
+  }
+  .coverage-code code {
+    display: block;
+    white-space: normal;
+  }
+  .coverage-columns {
+    display: flex;
+    padding: 0.65rem 0;
+    font: 0.75rem var(--mono);
+    color: var(--soft);
+    background: var(--bar);
+  }
+  .coverage-code .line:target {
+    outline: 1px solid var(--teal);
+    outline-offset: -1px;
+  }
+  .coverage-code .line {
+    display: flex;
+    align-items: baseline;
+    min-height: 1.5rem;
+    padding-right: 1.25rem;
+    scroll-margin-top: 7rem;
+  }
+  .coverage-code .coverage-line-number {
+    flex: 0 0 3.5rem;
+    padding-right: 0.75rem;
+    color: var(--soft);
+    text-align: right;
+    text-decoration: none;
+    user-select: none;
+  }
+  .coverage-code a.coverage-line-number:hover {
+    color: var(--teal);
+    text-decoration: underline;
+  }
+  .coverage-code .coverage-line-count,
+  .coverage-code .coverage-line-branches {
+    flex: 0 0 6rem;
+    padding-right: 0.75rem;
+    color: var(--soft);
+    font-size: 0.72rem;
+    text-align: right;
+    user-select: none;
+  }
+  .coverage-code .coverage-line-branches {
+    flex-basis: 5rem;
+  }
+  .coverage-code .coverage-line-code {
+    flex: 1 0 auto;
+    white-space: pre;
+  }
+  .coverage-code .line[data-state='covered'] {
+    background: rgb(16 185 129 / 0.08);
+  }
+  .coverage-code .line[data-state='partial'] {
+    background: rgb(251 191 36 / 0.09);
+  }
+  .coverage-code .line[data-state='missed'] {
+    background: rgb(244 63 94 / 0.09);
+  }
+  @media (max-width: 640px) {
+    .coverage-code .coverage-line-number {
+      flex-basis: 2.5rem;
+      padding-right: 0.4rem;
+    }
+    .coverage-code .coverage-line-count {
+      flex-basis: 5.5rem;
+      padding-right: 0.4rem;
+    }
+    .coverage-code .coverage-line-branches {
+      flex-basis: 4.5rem;
+    }
+  }
+</style>

@@ -1,0 +1,80 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import CoverageTable from '../../components/CoverageTable.astro';
+import { coverageFiles, percent } from '../../coverage';
+import { sitePath } from '../../site';
+
+const functions = coverageFiles
+  .flatMap((report) => report.functions.map((entry) => ({ ...entry, file: report.file })))
+  .sort((a, b) => a.demangled_name.localeCompare(b.demangled_name));
+---
+
+<SiteLayout title="Function coverage – oiseau">
+  <section class="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 lg:px-8">
+    <a class="text-sm font-medium text-oiseau-teal hover:underline" href={sitePath('coverage/')}>
+      ← Coverage overview
+    </a>
+    <div class="mt-5 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-oiseau-teal">
+          Coverage index
+        </p>
+        <h1 class="mt-3 text-4xl font-bold tracking-tight text-oiseau-ink">Functions</h1>
+        <p class="mt-3 text-oiseau-ink">
+          {functions.length.toLocaleString()} instrumented functions. Select a function to view its
+          source.
+        </p>
+      </div>
+    </div>
+    <div class="mt-8 overflow-hidden rounded-2xl border border-oiseau-line bg-oiseau-panel shadow-xl">
+      {functions.length ? (
+        <CoverageTable headings={['Function', 'Source file', 'Line', 'Hit count', 'Blocks']}>
+          {functions.map((entry) => (
+            <tr class="hover:bg-oiseau-bar">
+              <td data-value={entry.demangled_name} class="max-w-[36rem] px-5 py-3">
+                <a
+                  class="break-all font-medium text-oiseau-teal hover:underline"
+                  href={sitePath(`coverage/files/${entry.file}/#L${entry.lineno}`)}
+                >
+                  {entry.demangled_name}
+                </a>
+              </td>
+              <td
+                data-value={entry.file}
+                class="max-w-[20rem] break-all px-4 py-3 text-oiseau-ink"
+              >
+                {entry.file}
+              </td>
+              <td data-value={entry.lineno} class="px-4 py-3 tabular-nums text-oiseau-ink">
+                {entry.lineno}
+              </td>
+              <td
+                data-value={entry.execution_count}
+                class="px-4 py-3 tabular-nums text-oiseau-ink"
+              >
+                {entry.execution_count.toLocaleString()}
+              </td>
+              <td
+                data-value={entry.blocks_percent ?? -1}
+                class="px-4 py-3 tabular-nums text-oiseau-ink"
+              >
+                {percent(entry.blocks_percent)}
+              </td>
+            </tr>
+          ))}
+        </CoverageTable>
+      ) : (
+        <p class="p-7 text-oiseau-ink">
+          No function coverage data is available. Generate a coverage report, then rebuild this
+          page.
+        </p>
+      )}
+    </div>
+  </section>
+</SiteLayout>

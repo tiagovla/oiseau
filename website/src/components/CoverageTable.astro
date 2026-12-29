@@ -1,0 +1,75 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+interface Props {
+  headings: string[];
+  firstColumnClass?: string;
+}
+
+const { headings, firstColumnClass = 'px-5 py-3' } = Astro.props;
+---
+
+<div class="overflow-x-auto">
+  <table data-sortable class="w-full min-w-[760px] text-left text-sm">
+    <thead class="bg-oiseau-bar text-xs uppercase tracking-wider text-oiseau-soft">
+      <tr>
+        {headings.map((label, index) => (
+          <th scope="col" class={index === 0 ? firstColumnClass : 'px-4 py-3'}>
+            <button type="button" class="hover:text-oiseau-ink">{label}</button>
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-oiseau-line">
+      <slot />
+    </tbody>
+  </table>
+</div>
+
+<script>
+  function sortColumn(table: HTMLTableElement, header: HTMLTableCellElement) {
+    const ascending = header.getAttribute('aria-sort') !== 'ascending';
+    table.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
+    header.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+
+    const body = table.tBodies[0];
+    const rows = Array.from(body.rows);
+    const column = header.cellIndex;
+    rows.sort((a, b) => {
+      const left = a.cells[column].dataset.value!;
+      const right = b.cells[column].dataset.value!;
+      const difference = Number(left) - Number(right);
+      const order = Number.isNaN(difference) ? left.localeCompare(right) : difference;
+      return ascending ? order : -order;
+    });
+    body.append(...rows);
+  }
+
+  for (const table of document.querySelectorAll<HTMLTableElement>('table[data-sortable]')) {
+    for (const header of table.querySelectorAll<HTMLTableCellElement>('th')) {
+      header.querySelector('button')?.addEventListener('click', () => sortColumn(table, header));
+    }
+  }
+</script>
+
+<style is:global>
+  [data-sortable] th button {
+    white-space: nowrap;
+  }
+  [data-sortable] th button::after {
+    content: ' ↕';
+  }
+  [data-sortable] th[aria-sort] {
+    color: #64ffda;
+  }
+  [data-sortable] th[aria-sort='ascending'] button::after {
+    content: ' ↑';
+  }
+  [data-sortable] th[aria-sort='descending'] button::after {
+    content: ' ↓';
+  }
+</style>

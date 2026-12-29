@@ -1,0 +1,117 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import CoverageTable from '../../components/CoverageTable.astro';
+import { coverageFiles, coverageTotals, metrics, percent } from '../../coverage';
+import { sitePath } from '../../site';
+---
+
+<SiteLayout title="Coverage – oiseau">
+  <section class="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 lg:px-8">
+    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-oiseau-teal">Test report</p>
+    <div class="mt-3 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+      <div>
+        <h1 class="text-4xl font-bold tracking-tight text-oiseau-ink sm:text-5xl">Code coverage</h1>
+        <p class="mt-4 max-w-2xl text-lg leading-8 text-oiseau-ink">
+          {coverageTotals
+            ? `${coverageFiles.length} source files measured across lines, functions, and branches.`
+            : 'Coverage data appears here after a gcovr report has been generated.'}
+        </p>
+      </div>
+      {coverageTotals && (
+        <a
+          class="rounded-lg border border-oiseau-line bg-oiseau-panel px-4 py-3 text-sm font-semibold
+            text-oiseau-teal hover:bg-oiseau-bar"
+          href={sitePath('coverage/functions/')}
+        >
+          Browse all functions <span aria-hidden="true">→</span>
+        </a>
+      )}
+    </div>
+
+    {coverageTotals ? (
+      <>
+        <div class="mt-10 grid gap-4 md:grid-cols-3">
+          {metrics(coverageTotals).map((metric) => (
+            <article class="rounded-2xl border border-oiseau-line bg-oiseau-panel p-6 shadow-lg">
+              <div class="flex items-baseline justify-between gap-4">
+                <h2 class="text-lg font-semibold text-oiseau-ink">{metric.name}</h2>
+                <span class="text-3xl font-bold text-oiseau-teal">{percent(metric.value)}</span>
+              </div>
+              <p class="mt-2 text-sm text-oiseau-soft">{metric.ratio} covered</p>
+              <div
+                class="mt-5 h-2 overflow-hidden rounded-full bg-oiseau-line"
+                role="meter"
+                aria-label={`${metric.name} coverage`}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={metric.value ?? 0}
+              >
+                <span
+                  class="block h-full rounded-full bg-oiseau-teal"
+                  style={`width: ${metric.value ?? 0}%`}
+                />
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <section class="mt-12 overflow-hidden rounded-2xl border border-oiseau-line bg-oiseau-panel shadow-xl">
+          <div class="flex flex-wrap items-end justify-between gap-4 border-b border-oiseau-line px-5 py-5 sm:px-7">
+            <div>
+              <h2 class="text-2xl font-semibold text-oiseau-ink">Files</h2>
+              <p class="mt-1 text-sm text-oiseau-soft">
+                Select a file to inspect highlighted source and function coverage.
+              </p>
+            </div>
+            <span class="text-sm text-oiseau-soft">{coverageFiles.length} files</span>
+          </div>
+          <CoverageTable
+            headings={['Source file', 'Lines', 'Functions', 'Branches']}
+            firstColumnClass="px-5 py-3 sm:px-7"
+          >
+            {coverageFiles.map((report) => (
+              <tr class="hover:bg-oiseau-bar">
+                <td data-value={report.file} class="max-w-[28rem] px-5 py-3 sm:px-7">
+                  <a
+                    class="break-all font-medium text-oiseau-teal hover:underline"
+                    href={sitePath(`coverage/files/${report.file}/`)}
+                  >
+                    {report.file}
+                  </a>
+                </td>
+                {metrics(report).map((metric) => (
+                  <td
+                    data-value={metric.value ?? -1}
+                    class="whitespace-nowrap px-4 py-3 text-oiseau-ink"
+                  >
+                    {percent(metric.value)}{' '}
+                    {metric.value !== null && (
+                      <span class="text-oiseau-soft">({metric.ratio})</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </CoverageTable>
+          <p class="border-t border-oiseau-line px-5 py-4 text-xs text-oiseau-soft sm:px-7">
+            Sort a column by selecting its heading. A dash means gcovr found no branches for that
+            file.
+          </p>
+        </section>
+      </>
+    ) : (
+      <div class="mt-10 rounded-2xl border border-dashed border-oiseau-line bg-oiseau-bar p-8 text-oiseau-ink">
+        <h2 class="text-xl font-semibold text-oiseau-ink">No coverage data yet</h2>
+        <p class="mt-2">
+          Run <code>make website</code> to generate the report with the C++ test suite.
+        </p>
+      </div>
+    )}
+  </section>
+</SiteLayout>
