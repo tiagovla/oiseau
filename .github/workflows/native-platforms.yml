@@ -34,9 +34,11 @@ jobs:
           - name: Windows x64
             os: windows-latest
             arch: x64
+            platform: win-64
           - name: Windows ARM64
             os: windows-11-arm
             arch: arm64
+            platform: win-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -51,17 +53,36 @@ jobs:
           arch: ${{ matrix.arch }}
       - name: Install OpenBLAS
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: '& "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openblas:${{ matrix.arch }}-windows-static'
+        uses: mamba-org/setup-micromamba@v3
+        id: blas
+        with:
+          environment-name: blas
+          init-shell: none
+          create-args: -c conda-forge --platform ${{ matrix.platform }} openblas=0.3.34
+      - name: Install Clang and libc++ 23
+        if: runner.os == 'macOS'
+        uses: mamba-org/setup-micromamba@v3
+        id: llvm
+        with:
+          environment-name: llvm
+          create-args: -c conda-forge clangxx=23 libcxx-devel=23 libcxx=23
       - name: Configure macOS core
         if: runner.os == 'macOS'
+        env:
+          CC: ${{ steps.llvm.outputs.environment-path }}/bin/clang
+          CXX: ${{ steps.llvm.outputs.environment-path }}/bin/clang++
+          CXXFLAGS: -nostdinc++ -isystem ${{ steps.llvm.outputs.environment-path }}/include/c++/v1
+          LDFLAGS: -L${{ steps.llvm.outputs.environment-path }}/lib -Wl,-rpath,${{ steps.llvm.outputs.environment-path }}/lib
         run: >-
-          cmake --preset release -B build/platform -DBLA_VENDOR=Apple -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
+          cmake --preset release -B build/platform -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" -DBLA_VENDOR=Apple -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
       - name: Configure Windows core
         if: runner.os == 'Windows'
         shell: pwsh
-        run: >-
-          cmake --preset release -B build/platform -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.arch }}-windows-static -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
+        env:
+          CMAKE_PREFIX_PATH: ${{ steps.blas.outputs.environment-path }}\Library
+        run: |
+          "$env:CMAKE_PREFIX_PATH\bin" >> $env:GITHUB_PATH
+          cmake --preset release -B build/platform -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
       - name: Build and test C++ core
         run: |
           cmake --build build/platform --parallel 2
