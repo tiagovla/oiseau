@@ -1,0 +1,146 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CodePanels from '../components/CodePanels.astro';
+import CodeTabs from '../components/CodeTabs.astro';
+import ExampleGallery from '../components/ExampleGallery.astro';
+import Hero from '../components/Hero.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { repositoryUrl, sitePath } from '../site';
+import '../styles/home.css';
+
+const equations = [
+  {
+    label: 'Python',
+    lang: 'python',
+    href: `${repositoryUrl}/blob/master/python/demo/dg_pec_cavity_2d.py`,
+    code: `from oiseau.dg import EquationSystem, Field, dt, dx, dy
+
+ez, hx, hy = Field("Ez"), Field("Hx"), Field("Hy")
+
+equations = EquationSystem(
+    [ez, hx, hy],
+    [
+        dt(ez) == dx(hy) - dy(hx),
+        dt(hx) == -dy(ez),
+        dt(hy) == dx(ez),
+    ],
+)`,
+  },
+  {
+    label: 'C++',
+    lang: 'cpp',
+    href: `${repositoryUrl}/blob/master/demo/pec_cavity/pec_cavity_2d.cpp`,
+    code: `#include "oiseau.hpp"
+using namespace oiseau::dg;
+
+const Field ez{"Ez"}, hx{"Hx"}, hy{"Hy"};
+
+const EquationSystem equations({ez, hx, hy}, {
+    dt(ez) == dx(hy) - dy(hx),
+    dt(hx) == -dy(ez),
+    dt(hy) == dx(ez),
+});`,
+  },
+] as const;
+---
+
+<SiteLayout title="oiseau – Modern DGTD Framework">
+  <CodePanels />
+  <Hero />
+  <section id="method">
+    <div class="wrap split">
+      <div>
+        <div class="eyebrow">Equations</div>
+        <h2>
+          From Maxwell’s equations
+          <br />
+          to <strong>working code.</strong>
+        </h2>
+        <p>
+          In a two-dimensional cavity, one electric field component couples to two magnetic
+          components. Write each time derivative directly in terms of the spatial derivatives.
+        </p>
+        <a class="textlink" href={sitePath('theory/')}>
+          Read the theory ↗
+        </a>
+      </div>
+      <CodeTabs samples={equations} />
+    </div>
+  </section>
+  <ExampleGallery />
+  <section>
+    <div class="wrap split">
+      <div>
+        <div class="eyebrow">Theory</div>
+        <h2>
+          How <strong>DGTD</strong> works
+        </h2>
+        <p>
+          The discontinuous Galerkin time-domain method divides space into cells. Each cell evolves
+          its own approximation of the field and exchanges information across its faces.
+        </p>
+        <a class="textlink" href={sitePath('docs/')}>
+          Browse the C++ reference ↗
+        </a>
+      </div>
+      <div>
+        <details open>
+          <summary>01 &nbsp; Represent the field inside each cell</summary>
+          <p>
+            Approximate each field component with a weighted sum of polynomial basis functions. A
+            higher order adds degrees of freedom inside a cell without changing its shape.
+          </p>
+          <div class="formula">Eₕ(x, t) = ∑ Eⱼ(t) φⱼ(x)</div>
+        </details>
+        <details>
+          <summary>02 &nbsp; Couple neighboring cells</summary>
+          <p>
+            Two cells can predict different values on their shared face. A numerical flux uses both
+            traces to transfer information between them. At a conducting wall, the boundary
+            condition supplies the exterior trace.
+          </p>
+        </details>
+        <details>
+          <summary>03 &nbsp; Advance the fields in time</summary>
+          <p>
+            The cavity demo uses four Runge–Kutta stages per time step. It takes 256 steps to reach
+            half a period, when the electric field should have reversed sign.
+          </p>
+        </details>
+        <details>
+          <summary>04 &nbsp; Check the analytical solution</summary>
+          <p>
+            The interactive plot above shows the normalized electric field for a rectangular cavity.
+            Its shape depends on mode indices m and n. The electric field vanishes at every wall.
+            Select TM₁₁ to match the Python example.
+          </p>
+          <div class="formula">Eᶻ = sin(mπx/a) sin(nπy/b) cos(2πt/T)</div>
+          <a class="textlink" href="#">
+            Return to the field viewer ↑
+          </a>
+        </details>
+      </div>
+    </div>
+  </section>
+  <div class="wrap pb-12">
+    <div class="cols resources">
+      <a href={sitePath('docs/')}>
+        <span>↗</span>API documentation
+        <p>Explore classes, headers and namespaces.</p>
+      </a>
+      <a href={sitePath('coverage/')}>
+        <span>↗</span>Coverage report
+        <p>Inspect test coverage by source file.</p>
+      </a>
+      <a href={`${repositoryUrl}/blob/master/CONTRIBUTING.md`}>
+        <span>↗</span>Contribute
+        <p>Set up a development environment.</p>
+      </a>
+    </div>
+  </div>
+</SiteLayout>

@@ -1,0 +1,152 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SiteLayout from '../layouts/SiteLayout.astro';
+import CodePanels from '../components/CodePanels.astro';
+import CodeTabs from '../components/CodeTabs.astro';
+import { repositoryUrl, sitePath } from '../site';
+
+const clone = `git clone ${repositoryUrl}`;
+const pythonSource = `git+${repositoryUrl}.git#subdirectory=python`;
+const install = [
+  {
+    label: 'C++',
+    lang: 'cmake',
+    note: 'Save as CMakeLists.txt beside main.cpp. For reproducible builds, replace master with a commit SHA.',
+    code: `cmake_minimum_required(VERSION 4.2)
+project(cavity LANGUAGES CXX)
+
+include(FetchContent)
+set(OISEAU_BUILD_TEST OFF)
+set(OISEAU_BUILD_DEMO OFF)
+set(OISEAU_BUILD_PLOTTING OFF)
+
+FetchContent_Declare(oiseau
+  GIT_REPOSITORY ${repositoryUrl}.git
+  GIT_TAG master
+)
+FetchContent_MakeAvailable(oiseau)
+
+add_executable(cavity main.cpp)
+target_link_libraries(cavity PRIVATE oiseau::oiseau)`,
+  },
+  {
+    label: 'Python',
+    lang: 'bash',
+    title: 'With uv',
+    note: 'Run in a uv project that requires Python 3.13 or newer.',
+    code: `uv add "${pythonSource}"
+uv run python -c "from oiseau.dg import LinearDG2D"`,
+  },
+  {
+    label: 'Python',
+    lang: 'bash',
+    title: 'With pip',
+    note: 'Run in an active Python 3.13+ virtual environment.',
+    code: `python -m pip install "${pythonSource}"
+python -c "from oiseau.dg import LinearDG2D"`,
+  },
+] as const;
+
+const demos = [
+  {
+    label: 'C++',
+    lang: 'bash',
+    note: 'Requires Ninja. Builds the release demos with Python plotting disabled.',
+    code: `${clone}
+cd oiseau
+cmake --preset release -DOISEAU_BUILD_PLOTTING=OFF
+cmake --build --preset release
+./build/release/bin/demo/oiseau_pec_cavity_2d`,
+  },
+  {
+    label: 'Python',
+    lang: 'bash',
+    note: 'Requires uv and Python 3.13 or newer. Add --output cavity.png for headless use.',
+    code: `${clone}
+cd oiseau/python
+uv run --locked --extra plotting python -m demo.dg_pec_cavity_2d`,
+  },
+] as const;
+---
+
+<SiteLayout title="Installation – oiseau">
+  <CodePanels />
+  <div class="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+    <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">Installation</h1>
+    <p class="mt-5 max-w-3xl leading-7 text-oiseau-soft">
+      Building Oiseau from GitHub requires Git, CMake 4.2 or newer, a C++23 compiler and BLAS/LAPACK
+      development libraries. The Python bindings also require CPython 3.13 or newer.
+    </p>
+    <nav
+      aria-label="Installation options"
+      class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-oiseau-teal"
+    >
+      <a href="#project">Add to a project</a>
+      <a href="#local">Build locally</a>
+    </nav>
+    <section id="project">
+      <div>
+        <h2>Use Oiseau in your project</h2>
+        <p>
+          Link your C++ target with CMake FetchContent or install the Python bindings with uv or
+          pip.
+        </p>
+        <a href={sitePath('docs/')}>Browse the API reference ↗</a>
+      </div>
+      <CodeTabs samples={install} groupLabel="Project language" />
+    </section>
+    <section id="local">
+      <div>
+        <h2>Build locally</h2>
+        <p>
+          Clone the repository and run the 2D cavity demo in C++ or Python. If you already have a
+          checkout, skip the clone and start in the corresponding directory.
+        </p>
+        <a href={sitePath('#examples')}>Explore the examples ↗</a>
+      </div>
+      <CodeTabs samples={demos} groupLabel="Local build language" />
+    </section>
+  </div>
+</SiteLayout>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 1.8fr);
+    gap: 3rem;
+    margin-top: 2.5rem;
+    padding-top: 2.5rem;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 6.5rem;
+  }
+  h2 {
+    font-size: 1.6rem;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+  }
+  section p {
+    margin: 1rem 0;
+    color: var(--soft);
+    line-height: 1.75;
+  }
+  section a {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--teal);
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  @media (max-width: 880px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+  }
+</style>
