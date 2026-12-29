@@ -1,0 +1,50 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { sitePath } from '../site';
+
+interface Props {
+  section: 'docs' | 'theory';
+}
+
+const { section } = Astro.props;
+const bundle = sitePath(`pagefind/${section}/`);
+const placeholder = section === 'docs' ? 'Search API' : 'Search theory';
+---
+
+{import.meta.env.PROD && (
+  <div class="docs-search" data-pf-theme="dark">
+    <link rel="stylesheet" href={`${bundle}pagefind-component-ui.css`} />
+    <script is:inline defer src={`${bundle}pagefind-component-ui.js`}></script>
+    <pagefind-config bundle-path={bundle} base-url={sitePath('')} />
+    <pagefind-modal-trigger placeholder={placeholder} />
+    <pagefind-modal />
+  </div>
+)}
+
+<style>
+  .docs-search[data-pf-theme] {
+    --pf-font: inherit;
+    --pf-text: var(--ink);
+    --pf-text-secondary: var(--ink);
+    --pf-text-muted: var(--soft);
+    --pf-background: var(--panel);
+    --pf-hover: var(--bar);
+    --pf-border: var(--line);
+    --pf-border-focus: var(--teal);
+    --pf-outline-focus: var(--teal);
+    --pf-mark: var(--teal);
+    --pf-input-height: 40px;
+    --pf-modal-max-width: 42rem;
+    --pf-modal-backdrop: rgb(4 13 23 / 75%);
+  }
+
+  pagefind-modal-trigger {
+    width: 100%;
+    min-height: var(--pf-input-height);
+  }
+</style>
