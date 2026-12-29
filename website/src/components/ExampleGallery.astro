@@ -1,0 +1,103 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { repositoryUrl, sitePath } from '../site';
+
+const examples = [
+  {
+    dimension: '1D',
+    title: 'Dielectric interface',
+    key: 'dielectric_interface_1d',
+    folder: 'wave_propagation',
+    blurb: 'Split a pulse at the boundary between vacuum and glass.',
+    detail:
+      'The glass has four times the permittivity of vacuum. Look for a reflected pulse carrying one ninth of the incident energy and a transmitted pulse carrying the other eight ninths.',
+  },
+  {
+    dimension: '2D',
+    title: 'PEC cavity',
+    key: 'pec_cavity_2d',
+    folder: 'pec_cavity',
+    blurb: 'Track a standing wave on a mixed mesh.',
+    detail:
+      'The mesh combines one quadrilateral and two triangles. After half a period the electric field should equal the negative of its initial value. Compare the maximum error with the analytical solution.',
+  },
+  {
+    dimension: '3D',
+    title: 'Cavity modes',
+    key: 'pec_cavity_3d',
+    folder: 'pec_cavity',
+    blurb: 'Follow a field inside a three-dimensional conducting enclosure.',
+    detail:
+      'Explore how the three-dimensional solver represents the field in a closed cavity. Compare its geometry and field components with the two-dimensional case.',
+  },
+];
+---
+
+<section id="examples" class="alt">
+  <div class="wrap">
+    <div class="row">
+      <div>
+        <div class="eyebrow">Example gallery</div>
+        <h2>
+          Explore the <strong>physics.</strong>
+        </h2>
+      </div>
+      <div class="filters" role="group" aria-label="Filter by dimension">
+        {['All', '1D', '2D', '3D'].map((label) => (
+          <button type="button" aria-pressed={label === 'All'}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+    <p>Choose a model to see what it tests and how to run it.</p>
+    <div class="cols" id="gallery">
+      {examples.map(({ dimension, title, key, folder, blurb, detail }) => (
+        <>
+          <button
+            class="card"
+            type="button"
+            data-dimension={dimension}
+            aria-controls={key}
+            aria-haspopup="dialog"
+          >
+            <canvas aria-hidden="true"></canvas>
+            <span class="card-body">
+              <span class="tag">{dimension} · C++</span>
+              <span class="card-title">{title}</span>
+              <span class="blurb">{blurb}</span>
+              <span class="micro">Explore example →</span>
+            </span>
+          </button>
+          <dialog id={key} aria-labelledby={key + '-title'}>
+            <form method="dialog">
+              <button aria-label="Close example" class="close">
+                ×
+              </button>
+            </form>
+            <div class="tag">{dimension} · Field illustration</div>
+            <h2 id={key + '-title'}>{title}</h2>
+            <canvas aria-label="Schematic field illustration"></canvas>
+            <p>{detail}</p>
+            <a class="textlink" href={sitePath('installation/#local')}>
+              Build the demos locally ↗
+            </a>
+            <oiseau-code data-label="Shell">
+              <pre><code>{`./build/release/bin/demo/oiseau_${key}`}</code></pre>
+            </oiseau-code>
+            <a class="textlink" href={`${repositoryUrl}/blob/master/demo/${folder}/${key}.cpp`}>
+              View C++ source ↗
+            </a>
+          </dialog>
+        </>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script src="../gallery.js"></script>
