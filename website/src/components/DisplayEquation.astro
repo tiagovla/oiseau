@@ -1,0 +1,35 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { renderToString } from 'katex';
+import 'katex/dist/katex.min.css';
+
+interface Props {
+  number: number;
+  class?: string;
+}
+
+const { number, class: className } = Astro.props;
+const tex = (await Astro.slots.render('default')).trim();
+---
+
+<div
+  id={`eq-${number}`}
+  class:list={[
+    'flex scroll-mt-28 items-center gap-3 rounded-md border border-oiseau-line bg-oiseau-panel px-4',
+    'target:border-oiseau-teal',
+    className,
+  ]}
+>
+  <div
+    class="min-w-0 flex-1 overflow-x-auto text-base sm:text-xl"
+    set:html={renderToString(tex, { displayMode: true })}
+  />
+  <a href={`#eq-${number}`} aria-label={`Equation ${number}`} data-pagefind-ignore>
+    ({number})
+  </a>
+</div>

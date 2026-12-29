@@ -1,0 +1,97 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SiteLayout from './SiteLayout.astro';
+import DocsShell from '../components/DocsShell.astro';
+import { sitePath } from '../site';
+
+interface Lesson {
+  title: string;
+  description: string;
+  order?: number;
+}
+
+// Each topic starts with index.astro, followed by its lessons in reading order.
+const modules = import.meta.glob<Lesson>('../pages/theory/*/**/*.astro', {
+  eager: true,
+  import: 'lesson',
+});
+const pages = Object.entries(modules).map(([file, lesson]) => {
+  const path = file.replace('../pages/', '').replace(/\.astro$/, '').replace(/\/index$/, '');
+  const topic = path.split('/')[1];
+  const isOverview = file.endsWith('/index.astro');
+  return {
+    ...lesson,
+    topic,
+    href: sitePath(path + '/'),
+    order: isOverview ? 0 : lesson.order ?? 1,
+  };
+});
+pages.sort((a, b) =>
+  a.topic.localeCompare(b.topic) || a.order - b.order || a.title.localeCompare(b.title)
+);
+
+const topics = Map.groupBy(pages, (page) => page.topic);
+const current = pages.findIndex((page) => page.href === Astro.url.pathname.replace(/\/?$/, '/'));
+const page = pages[current];
+const previous = pages[current - 1];
+const next = pages[current + 1];
+
+const navigation = Array.from(topics.values(), (lessons) => ({
+  label: lessons[0].title,
+  items: lessons.map((lesson, index) => ({
+    name: index === 0 ? 'Overview' : lesson.title,
+    href: lesson.href,
+    current: lesson === page,
+  })),
+}));
+---
+
+<SiteLayout title={page ? `${page.title} – Theory – oiseau` : 'Theory – oiseau'}>
+  <DocsShell section="theory" groups={navigation}>
+    <article class="mx-auto min-w-0 max-w-4xl">
+      <div>
+        <h1 class="text-3xl font-bold text-oiseau-teal sm:text-4xl">{page?.title ?? 'Theory'}</h1>
+        {page ? (
+          <div class="mt-4 space-y-6 leading-relaxed text-oiseau-ink/90">
+            <slot />
+          </div>
+        ) : (
+          <nav aria-label="Theory topics" class="mt-10">
+            <ul class="space-y-8">
+              {Array.from(topics, ([topic, [overview]]) => (
+                <li>
+                  <a id={topic} href={overview.href} class="text-2xl font-bold">
+                    {overview.title}
+                  </a>
+                  <p class="mt-2 leading-relaxed">{overview.description}</p>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
+      {page && (
+        <nav aria-label="Reading order" class="mt-12 flex gap-6 border-t border-oiseau-line pt-6">
+          {previous && <a rel="prev" href={previous.href}>← Previous · {previous.title}</a>}
+          {next && <a rel="next" class="ml-auto text-right" href={next.href}>Next · {next.title} →</a>}
+        </nav>
+      )}
+    </article>
+  </DocsShell>
+</SiteLayout>
+
+<style>
+  article :global(a[href^="#eq-"]),
+  nav[aria-label="Theory topics"] a,
+  nav[aria-label="Reading order"] a {
+    color: var(--teal);
+  }
+  article :global(a:hover) {
+    text-decoration: underline;
+  }
+</style>

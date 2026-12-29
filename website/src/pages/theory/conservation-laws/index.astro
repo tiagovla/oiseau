@@ -1,0 +1,61 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import TheoryLayout from '../../../layouts/TheoryLayout.astro';
+import DisplayEquation from '../../../components/DisplayEquation.astro';
+
+export const lesson = {
+  title: 'Conservation laws',
+  description: 'How flux across a boundary changes the amount conserved inside a region.',
+};
+---
+
+<TheoryLayout>
+  <p>
+    A conservation law tracks a quantity such as mass or charge. Without sources,
+    the amount in a region changes only when the quantity flows across its
+    boundary.
+  </p>
+
+  <DisplayEquation number={1} is:raw>
+    \frac{\partial u}{\partial t} + \nabla \cdot F(u) = 0
+  </DisplayEquation>
+
+  <p>
+    Here <var>u</var> is the conserved quantity per unit volume, and <var>F</var>(
+    <var>u</var>) is its flux. A positive flux divergence means more leaves a
+    small region than enters, so the local density decreases.
+  </p>
+
+  <div>
+    <h2 class="text-xl font-semibold text-oiseau-ink">
+      Balance over a region
+    </h2>
+    <p class="mt-2">
+      Integrating <a href="#eq-1">equation (1)</a> over a fixed region Ω gives the rate of change of the total
+      amount. The minus sign makes outward flux a loss. The vector <var>n</var> is
+      the outward unit normal on the boundary ∂Ω.
+    </p>
+    <DisplayEquation number={2} class="mt-3" is:raw>
+      \frac{\mathrm{d}}{\mathrm{d}t} \int_\Omega u\,\mathrm{d}V
+      = -\int_{\partial\Omega} F(u) \cdot n\,\mathrm{d}S
+    </DisplayEquation>
+  </div>
+
+  <div>
+    <h2 class="text-xl font-semibold text-oiseau-ink">
+      How DG applies the balance
+    </h2>
+    <p class="mt-2">
+      Oiseau represents the solution by a polynomial in each mesh element. At a
+      shared face, a numerical flux uses the solution values from both sides. A
+      conservative numerical flux assigns equal and opposite transfers to the two
+      elements, so internal face fluxes cancel when the element balances are
+      summed.
+    </p>
+  </div>
+</TheoryLayout>
