@@ -39,7 +39,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines
 
 ## Acknowledgments
 
-This project builds upon research conducted at the Federal University of Minas Gerais (UFMG), Brazil, as part of doctoral research in computational electromagnetics.
+This project builds on my PhD research in computational electromagnetics at the Federal University of Minas Gerais (UFMG), Brazil, and The Ohio State University.
 
 ## 🧪 License
 
