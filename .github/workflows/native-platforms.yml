@@ -1,0 +1,68 @@
+# Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+#
+# This file is part of oiseau (https://github.com/tiagovla/oiseau)
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Native platforms
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/native-platforms.yml
+      - CMakeLists.txt
+      - CMakePresets.json
+      - cmake/**
+      - include/**
+      - src/**
+      - test/**
+      - vendor/**
+permissions:
+  contents: read
+jobs:
+  build:
+    name: C++ core (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM64
+            os: macos-latest
+          - name: macOS x64
+            os: macos-26-intel
+          - name: Windows x64
+            os: windows-latest
+            arch: x64
+          - name: Windows ARM64
+            os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install CMake and Ninja
+        run: python -m pip install --disable-pip-version-check "cmake>=4.2,<4.3" ninja
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Install OpenBLAS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openblas:${{ matrix.arch }}-windows-static'
+      - name: Configure macOS core
+        if: runner.os == 'macOS'
+        run: >-
+          cmake --preset release -B build/platform -DBLA_VENDOR=Apple -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
+      - name: Configure Windows core
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >-
+          cmake --preset release -B build/platform -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.arch }}-windows-static -DOISEAU_BUILD_PLOTTING=OFF -DOISEAU_BUILD_DEMO=OFF
+      - name: Build and test C++ core
+        run: |
+          cmake --build build/platform --parallel 2
+          ctest --test-dir build/platform --no-tests=error --output-on-failure --parallel 2
