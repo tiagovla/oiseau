@@ -1,0 +1,165 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CodeBlock from './CodeBlock.astro';
+
+interface Props {
+  groupLabel?: string;
+  samples: readonly {
+    label: string;
+    lang: 'python' | 'cpp' | 'bash' | 'cmake';
+    code: string;
+    href?: string;
+    title?: string;
+    note?: string;
+  }[];
+}
+
+const { samples, groupLabel = 'Language' } = Astro.props;
+const groups = [...Map.groupBy(samples, (sample) => sample.label)];
+---
+
+<div class="samples">
+  <div class="tabs" role="group" aria-label={groupLabel}>
+    {groups.map(([label], i) => (
+      <button type="button" aria-pressed={i === 0}>
+        {label}
+      </button>
+    ))}
+  </div>
+  {groups.map(([label, blocks], i) => (
+    <div class:list={['sample', { grouped: blocks.length > 1 }]} hidden={i !== 0}>
+      {blocks.map(({ lang, code, href, title, note }) => (
+        <div class="snippet" role={title ? 'group' : undefined} aria-label={title}>
+          {title && <h3>{title}</h3>}
+          <CodeBlock code={code} lang={lang} />
+          {note && <p class="micro">{note}</p>}
+          {href && (
+            <a class="textlink" href={href}>
+              Read the full {label} example ↗
+            </a>
+          )}
+        </div>
+      ))}
+    </div>
+  ))}
+</div>
+
+<script>
+  for (const group of document.querySelectorAll('.samples')) {
+    const buttons = group.querySelectorAll('button[aria-pressed]');
+    const panels = group.querySelectorAll<HTMLElement>('.sample');
+
+    function selectTab(selected: number) {
+      buttons.forEach((button, index) => {
+        const active = index === selected;
+        button.setAttribute('aria-pressed', String(active));
+        panels[index].hidden = !active;
+      });
+    }
+
+    buttons.forEach((button, index) => {
+      button.addEventListener('click', () => selectTab(index));
+    });
+  }
+</script>
+
+<style>
+  .samples {
+    position: relative;
+    min-width: 0;
+  }
+  .tabs {
+    display: flex;
+    position: absolute;
+    top: 1px;
+    left: 22px;
+    gap: 22px;
+    z-index: 1;
+    height: 50px;
+  }
+  .tabs button {
+    border-bottom: 2px solid transparent;
+    color: var(--soft);
+    font: 600 14px system-ui;
+  }
+  .tabs button:hover {
+    color: var(--teal);
+  }
+  .tabs [aria-pressed='true'] {
+    border-color: var(--teal);
+    color: var(--teal);
+  }
+  .grouped {
+    padding-top: 50px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bar);
+  }
+  .grouped .snippet {
+    position: relative;
+    background: var(--code);
+    border-top: 1px solid var(--line);
+  }
+  .snippet h3 {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 21px;
+    font:
+      600 14px/50px system-ui,
+      sans-serif;
+    color: var(--ink);
+  }
+  .snippet :global(oiseau-code)::before {
+    content: '';
+    border: 0;
+  }
+  .snippet:has(.micro) :global(oiseau-code) {
+    border-radius: 12px 12px 0 0;
+  }
+  .micro {
+    padding: 16px 22px;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: var(--code);
+    color: var(--soft);
+    font: 12px/1.55 var(--mono);
+  }
+  .grouped .snippet :global(oiseau-code),
+  .grouped .micro {
+    border: 0;
+    border-radius: 0;
+  }
+  .grouped :global(oiseau-code)::after {
+    display: none;
+  }
+  .grouped :global(oiseau-code pre) {
+    padding-block: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 680px) {
+    .grouped {
+      padding-top: 44px;
+    }
+    .snippet h3 {
+      left: 14px;
+      line-height: 44px;
+    }
+    .grouped .micro {
+      padding-inline: 14px;
+    }
+    .tabs {
+      height: 44px;
+      left: 15px;
+      gap: 16px;
+    }
+  }
+</style>

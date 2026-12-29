@@ -1,0 +1,24 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Code } from 'astro:components';
+import { codeTheme } from '../theme';
+
+const labels = { cpp: 'C++', bash: 'Shell', python: 'Python', cmake: 'CMake' };
+
+interface Props {
+  code: string;
+  lang?: keyof typeof labels;
+  compact?: boolean;
+}
+
+const { code, lang = 'cpp', compact } = Astro.props;
+---
+
+<oiseau-code class:list={{ compact }} data-label={labels[lang]}>
+  <Code code={code} lang={lang} theme={codeTheme} />
+</oiseau-code>

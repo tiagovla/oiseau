@@ -1,0 +1,140 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+---
+
+<script>
+  // XML examples and Astro signatures share the same clipboard control.
+  class OiseauCode extends HTMLElement {
+    connectedCallback() {
+      const code = this.querySelector('code');
+      if (!code || this.querySelector('button')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Copy';
+      button.setAttribute('aria-live', 'polite');
+      let reset: number;
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? '');
+          button.textContent = 'Copied';
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selection = window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          button.textContent = 'Selected';
+        }
+        clearTimeout(reset);
+        reset = window.setTimeout(() => {
+          button.textContent = 'Copy';
+        }, 1600);
+      };
+      this.prepend(button);
+    }
+  }
+  customElements.define('oiseau-code', OiseauCode);
+</script>
+
+<style is:global>
+  oiseau-code {
+    --inset: 21px;
+    --bar-height: 50px;
+    display: block;
+    position: relative;
+    isolation: isolate;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--code);
+    color: var(--codeInk);
+  }
+  oiseau-code::before {
+    content: attr(data-label);
+    display: block;
+    width: fit-content;
+    margin-left: var(--inset);
+    height: var(--bar-height);
+    border-bottom: 2px solid var(--teal);
+    color: var(--teal);
+    font:
+      600 14px/var(--bar-height) system-ui,
+      sans-serif;
+  }
+  oiseau-code::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--bar-height);
+    background: var(--bar);
+    border-bottom: 1px solid var(--line);
+    z-index: -1;
+  }
+  oiseau-code button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding-inline: var(--inset);
+    height: var(--bar-height);
+    color: var(--soft);
+    font:
+      500 14px system-ui,
+      sans-serif;
+  }
+  oiseau-code button:hover,
+  oiseau-code button:focus-visible {
+    color: var(--teal);
+  }
+  oiseau-code button:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: -4px;
+  }
+  oiseau-code pre {
+    margin: 0;
+    padding: 24px;
+    overflow: auto;
+    font:
+      14px/1.9 ui-monospace,
+      Consolas,
+      monospace;
+  }
+  oiseau-code pre code {
+    font: inherit;
+  }
+  oiseau-code .keyword {
+    color: var(--teal);
+  }
+  oiseau-code .literal {
+    color: var(--literal);
+  }
+  oiseau-code .comment {
+    color: var(--soft);
+  }
+  .doc-prose oiseau-code {
+    margin-block: 1rem;
+  }
+  oiseau-code.compact {
+    --bar-height: 36px;
+    --inset: 14px;
+    border-radius: 9px;
+  }
+  oiseau-code.compact pre {
+    padding: 12px 14px;
+    line-height: 1.65;
+  }
+  @media (max-width: 680px) {
+    oiseau-code {
+      --inset: 14px;
+      --bar-height: 44px;
+    }
+    oiseau-code pre {
+      padding: 16px;
+      font-size: 12px;
+    }
+  }
+</style>
