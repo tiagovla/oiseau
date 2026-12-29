@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: If you use Oiseau in your research, please cite it.
+title: Oiseau DGTD Framework
+authors:
+  - family-names: Amorim
+    given-names: Tiago Vilela Lima
+version: 0.1.0
+date-released: 2025-05-20
+url: https://github.com/tiagovla/oiseau
+repository-code: https://github.com/tiagovla/oiseau
+license: GPL-3.0-or-later
+abstract: A discontinuous Galerkin time-domain framework for electromagnetic and wave propagation simulations.
