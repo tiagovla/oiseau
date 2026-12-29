@@ -25,8 +25,19 @@ jobs:
       image: ${{ inputs.image || format('ghcr.io/{0}/oiseau-baseline-builder:latest', vars.OISEAU_IMAGE_OWNER || github.repository_owner) }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install website dependencies
+        run: npm ci --prefix website
+      - name: Test website rendering helpers
+        run: npm test --prefix website
       - name: Build the website
         run: cmake --workflow --preset website
+        env:
+          OISEAU_SITE_BASE: /oiseau
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload website folder
