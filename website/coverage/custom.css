@@ -307,234 +307,170 @@ span.linenos.special {
 .hll {
   background-color: var(--element-bg-hover);
 }
-.c {
+
+.c,
+.ch,
+.cm,
+.cpf,
+.c1,
+.sd {
   color: #718096;
   font-style: italic;
 }
+
 .err {
   border: 1px solid var(--accent-red);
   background-color: var(--coverage-low-bg);
 }
-.k {
+
+.k,
+.kd,
+.kp {
   color: #56ccf2;
 }
-.o {
+
+.o,
+.no {
   color: #f2994a;
 }
-.ch {
-  color: #718096;
-  font-style: italic;
-}
-.cm {
-  color: #718096;
-  font-style: italic;
-}
-.cp {
+
+.cp,
+.nd,
+.sr {
   color: #bb86fc;
 }
-.cpf {
-  color: #718096;
-  font-style: italic;
-}
-.c1 {
-  color: #718096;
-  font-style: italic;
-}
+
 .cs {
   color: #718096;
   font-style: italic;
   font-weight: bold;
 }
+
 .gd {
   color: #eb5757;
   background-color: var(--coverage-low-bg);
 }
+
 .ge {
   font-style: italic;
 }
+
 .ges {
   font-weight: bold;
   font-style: italic;
 }
+
 .gr {
   color: #eb5757;
   font-weight: bold;
 }
-.gh {
-  color: #96ffea;
-  font-weight: bold;
-}
-.gi {
-  color: #6fcf97;
-  background-color: var(--coverage-high-bg);
-}
-.go {
-  color: var(--text-tertiary);
-}
-.gp {
-  color: #96ffea;
-  font-weight: bold;
-}
-.gs {
-  font-weight: bold;
-}
+
+.gh,
+.gp,
 .gu {
   color: #96ffea;
   font-weight: bold;
 }
+
+.gi {
+  color: #6fcf97;
+  background-color: var(--coverage-high-bg);
+}
+
+.go {
+  color: var(--text-tertiary);
+}
+
+.gs {
+  font-weight: bold;
+}
+
 .gt {
   color: #eb5757;
 }
-.kc {
-  color: #56ccf2;
-  font-weight: bold;
-}
-.kd {
-  color: #56ccf2;
-}
-.kn {
-  color: #bb86fc;
-  font-weight: bold;
-}
-.kp {
-  color: #56ccf2;
-}
+
+.kc,
 .kr {
   color: #56ccf2;
   font-weight: bold;
 }
-.kt {
-  color: #2f80ed;
-  font-weight: bold;
-}
-.m {
-  color: #f2c94c;
-}
-.s {
-  color: #6fcf97;
-}
-.na {
-  color: #9b51e0;
-}
-.nb {
-  color: #2f80ed;
-}
-.nc {
-  color: #2f80ed;
-  font-weight: bold;
-}
-.no {
-  color: #f2994a;
-}
-.nd {
+
+.kn {
   color: #bb86fc;
-}
-.ni {
-  color: var(--text-primary);
   font-weight: bold;
 }
-.ne {
-  color: #f2994a;
-  font-weight: bold;
-}
-.nf {
-  color: #9b51e0;
-}
-.nl {
-  color: #f2c94c;
-}
+
+.kt,
+.nc,
 .nn {
   color: #2f80ed;
   font-weight: bold;
 }
-.nt {
-  color: var(--accent-teal);
+
+.m,
+.nl,
+.mb,
+.mf,
+.mh,
+.mi,
+.mo,
+.ss,
+.il {
+  color: #f2c94c;
 }
-.nv {
-  color: #e0e0e0;
+
+.s,
+.sa,
+.sb,
+.sc,
+.dl,
+.s2,
+.sh,
+.sx,
+.s1 {
+  color: #6fcf97;
 }
+
+.na,
+.nf,
+.fm,
+.vm {
+  color: #9b51e0;
+}
+
+.nb,
+.bp {
+  color: #2f80ed;
+}
+
+.ni {
+  color: var(--text-primary);
+  font-weight: bold;
+}
+
+.ne,
 .ow {
   color: #f2994a;
   font-weight: bold;
 }
-.w {
-  color: var(--border-color-soft);
+
+.nt {
+  color: var(--accent-teal);
 }
-.mb {
-  color: #f2c94c;
-}
-.mf {
-  color: #f2c94c;
-}
-.mh {
-  color: #f2c94c;
-}
-.mi {
-  color: #f2c94c;
-}
-.mo {
-  color: #f2c94c;
-}
-.sa {
-  color: #6fcf97;
-}
-.sb {
-  color: #6fcf97;
-}
-.sc {
-  color: #6fcf97;
-}
-.dl {
-  color: #6fcf97;
-}
-.sd {
-  color: #718096;
-  font-style: italic;
-}
-.s2 {
-  color: #6fcf97;
-}
-.se {
-  color: #f2c94c;
-  font-weight: bold;
-}
-.sh {
-  color: #6fcf97;
-}
-.si {
-  color: #f2c94c;
-  font-weight: bold;
-}
-.sx {
-  color: #6fcf97;
-}
-.sr {
-  color: #bb86fc;
-}
-.s1 {
-  color: #6fcf97;
-}
-.ss {
-  color: #f2c94c;
-}
-.bp {
-  color: #2f80ed;
-}
-.fm {
-  color: #9b51e0;
-}
-.vc {
-  color: #e0e0e0;
-}
-.vg {
-  color: #e0e0e0;
-}
+
+.nv,
+.vc,
+.vg,
 .vi {
   color: #e0e0e0;
 }
-.vm {
-  color: #9b51e0;
+
+.w {
+  color: var(--border-color-soft);
 }
-.il {
+
+.se,
+.si {
   color: #f2c94c;
+  font-weight: bold;
 }
