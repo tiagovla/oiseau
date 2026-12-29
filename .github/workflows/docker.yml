@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       images: ${{ steps.select.outputs.images }}
-      build_builder: ${{ steps.select.outputs.build_builder }}
+      builder: ${{ steps.select.outputs.builder }}
       image: ${{ steps.select.outputs.image }}
       manylinux_image: ${{ steps.select.outputs.manylinux_image }}
     steps:
@@ -42,7 +42,7 @@ jobs:
           BUILD_MANYLINUX: ${{ inputs.build_manylinux }}
         run: |
           images=()
-          build_builder=false
+          builder=
           tag=latest
           manylinux_tag=latest
           if [[ "$BUILD_MANYLINUX" != true ]]; then
@@ -55,7 +55,7 @@ jobs:
                 continue
               fi
               if [[ "$name" == baseline-builder ]]; then
-                build_builder=true
+                builder=$name
                 tag=$GITHUB_SHA
               else
                 images+=("$name")
@@ -66,13 +66,13 @@ jobs:
             if [[ "$GITHUB_EVENT_NAME" != push ]] ||
                ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
                  .github/docker/oiseau-manylinux .github/workflows/docker.yml vendor/CMakeLists.txt; then
-              images+=(manylinux)
+              builder=manylinux
               manylinux_tag=$GITHUB_SHA
             fi
           fi
           {
             echo "images=$(jq -cn --args '$ARGS.positional' "${images[@]}")"
-            echo "build_builder=$build_builder"
+            echo "builder=$builder"
             echo "image=ghcr.io/$OWNER/oiseau-baseline-builder:$tag"
             echo "manylinux_image=ghcr.io/$OWNER/oiseau-manylinux:$manylinux_tag"
           } >> "$GITHUB_OUTPUT"
@@ -97,7 +97,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.image == 'manylinux' && '.' || format('.github/docker/oiseau-{0}', matrix.image) }}
+          context: .github/docker/oiseau-${{ matrix.image }}
           file: .github/docker/oiseau-${{ matrix.image }}/Dockerfile
           platforms: linux/amd64
           push: true
@@ -106,7 +106,7 @@ jobs:
             ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-${{ matrix.image }}:${{ github.sha }}
   publish-builder:
     needs: select
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.select.outputs.build_builder == 'true'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.select.outputs.builder != ''
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
@@ -125,13 +125,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: .github/docker/oiseau-baseline-builder
+          context: ${{ needs.select.outputs.builder == 'manylinux' && '.' || format('.github/docker/oiseau-{0}', needs.select.outputs.builder) }}
+          file: .github/docker/oiseau-${{ needs.select.outputs.builder }}/Dockerfile
           platforms: linux/${{ matrix.arch }}
           push: true
-          tags: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-baseline-builder:${{ github.sha }}-${{ matrix.arch }}
+          tags: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-${{ needs.select.outputs.builder }}:${{ github.sha }}-${{ matrix.arch }}
   publish-builder-manifest:
     needs: [select, publish-builder]
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.select.outputs.build_builder == 'true'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.select.outputs.builder != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -145,7 +146,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish multi-platform manifest
         env:
-          IMAGE: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-baseline-builder
+          IMAGE: ghcr.io/${{ vars.OISEAU_IMAGE_OWNER || github.repository_owner }}/oiseau-${{ needs.select.outputs.builder }}
           TAG: ${{ github.sha }}
         run: |
           docker buildx imagetools create \

@@ -4,11 +4,17 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-FROM quay.io/pypa/manylinux_2_34_x86_64@sha256:834a2a31de5eabacd4411417b3bbc9fcb6ff9f959972711ab3b73355e7b0928d AS openblas-build
+ARG TARGETARCH
+FROM --platform=linux/amd64 quay.io/pypa/manylinux_2_34_x86_64@sha256:834a2a31de5eabacd4411417b3bbc9fcb6ff9f959972711ab3b73355e7b0928d AS base-amd64
+FROM --platform=linux/arm64 quay.io/pypa/manylinux_2_34_aarch64@sha256:67d2763d3f48d4a36b4c18f5b29a52a90b3e2825365f7826e2cfbd94bc73d177 AS base-arm64
+
+FROM base-${TARGETARCH} AS openblas-build
+ARG TARGETARCH
 
 COPY vendor/CMakeLists.txt /tmp/oiseau-vendor-CMakeLists.txt
 
 RUN set -eux; \
+    case "$TARGETARCH" in amd64) target=NEHALEM ;; arm64) target=ARMV8 ;; esac; \
     openblas_version="$(sed -n 's/^set(OPENBLAS_VERSION \([^)]*\)).*/\1/p' /tmp/oiseau-vendor-CMakeLists.txt)"; \
     test -n "$openblas_version"; \
     yum install -y cmake gcc gcc-c++ git make; \
@@ -25,7 +31,7 @@ RUN set -eux; \
         -DBUILD_WITHOUT_LAPACKE=ON \
         -DC_LAPACK=ON \
         -DNOFORTRAN=ON \
-        -DTARGET=NEHALEM \
+        -DTARGET="$target" \
         -DDYNAMIC_ARCH=ON \
         -DINTERFACE64=OFF; \
     cmake --build /tmp/OpenBLAS-build --parallel 2; \
@@ -38,7 +44,7 @@ RUN set -eux; \
     yum clean all; \
     rm -rf /var/cache/yum
 
-FROM quay.io/pypa/manylinux_2_34_x86_64@sha256:834a2a31de5eabacd4411417b3bbc9fcb6ff9f959972711ab3b73355e7b0928d
+FROM base-${TARGETARCH}
 
 COPY --from=openblas-build /opt/oiseau-openblas /opt/oiseau-openblas
 

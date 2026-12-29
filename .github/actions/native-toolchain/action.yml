@@ -1,0 +1,54 @@
+# Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+#
+# This file is part of oiseau (https://github.com/tiagovla/oiseau)
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Native toolchain
+description: Configure MSVC and OpenBLAS on Windows or LLVM and Accelerate on macOS
+outputs:
+  prefix:
+    description: Conda environment providing the native libraries
+    value: ${{ steps.blas.outputs.environment-path || steps.llvm.outputs.environment-path }}
+runs:
+  using: composite
+  steps:
+    - uses: ilammy/msvc-dev-cmd@v1
+      if: runner.os == 'Windows'
+      with:
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+    - name: Install OpenBLAS
+      if: runner.os == 'Windows'
+      uses: mamba-org/setup-micromamba@v3
+      id: blas
+      with:
+        environment-name: blas
+        init-shell: none
+        create-args: -c conda-forge --platform ${{ runner.arch == 'ARM64' && 'win-arm64' || 'win-64' }} openblas=0.3.34
+    - name: Install Clang and libc++ 23
+      if: runner.os == 'macOS'
+      uses: mamba-org/setup-micromamba@v3
+      id: llvm
+      with:
+        environment-name: llvm
+        create-args: -c conda-forge clangxx=23 libcxx-devel=23 libcxx=23
+    - name: Configure Windows library paths
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        PREFIX: ${{ steps.blas.outputs.environment-path }}
+      run: |
+        "CMAKE_PREFIX_PATH=$env:PREFIX\Library" >> $env:GITHUB_ENV
+        "$env:PREFIX\Library\bin" >> $env:GITHUB_PATH
+    - name: Configure macOS toolchain
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        PREFIX: ${{ steps.llvm.outputs.environment-path }}
+      run: |
+        {
+          echo "CC=$PREFIX/bin/clang"
+          echo "CXX=$PREFIX/bin/clang++"
+          echo "CXXFLAGS=-nostdinc++ -isystem $PREFIX/include/c++/v1"
+          echo "LDFLAGS=-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib"
+          echo "SDKROOT=$(xcrun --show-sdk-path)"
+        } >> "$GITHUB_ENV"
