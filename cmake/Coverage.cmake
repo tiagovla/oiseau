@@ -181,9 +181,10 @@ add_custom_command(
     COMMAND
         "${GCOVR_EXECUTABLE}" --gcov-executable "${OISEAU_GCOV_EXECUTABLE}"
         --gcov-object-directory "${CMAKE_BINARY_DIR}" --delete --filter
-        ${CMAKE_SOURCE_DIR}/src/ --filter ${CMAKE_SOURCE_DIR}/include/
-        --html-details --html-theme github.dark-blue -o
-        ${COVERAGE_DIR}/index.html ${CMAKE_BINARY_DIR}
+        ${CMAKE_SOURCE_DIR}/src/ --filter ${CMAKE_SOURCE_DIR}/include/ --json
+        ${COVERAGE_DIR}/report.json --json-summary ${COVERAGE_DIR}/summary.json
+        --html-details ${COVERAGE_DIR}/index.html --html-theme github.dark-blue
+        ${CMAKE_BINARY_DIR}
     COMMAND
         ${CMAKE_COMMAND} -E rename ${COVERAGE_DIR}/index.css
         ${COVERAGE_DIR}/gcovr.css
