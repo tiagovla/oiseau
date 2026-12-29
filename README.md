@@ -2,9 +2,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
-  <a href="https://tiagovla.github.io/oiseau/coverage"><img src="https://img.shields.io/badge/coverage--report-view-green" alt="Coverage"></a>
-  <a href="https://tiagovla.github.io/oiseau/docs"><img src="https://img.shields.io/badge/docs-available-brightgreen" alt="Docs"></a>
-  <a href="https://tiagovla.github.io/oiseau"><img src="https://img.shields.io/badge/website-oiseau-blue" alt="Website"></a>
+  <a href="https://tiagovla.github.io/oiseau/coverage/"><img src="https://img.shields.io/badge/coverage--report-view-green" alt="Coverage"></a>
+  <a href="https://tiagovla.github.io/oiseau/docs/"><img src="https://img.shields.io/badge/docs-available-brightgreen" alt="Docs"></a>
+  <a href="https://tiagovla.github.io/oiseau/"><img src="https://img.shields.io/badge/website-oiseau-blue" alt="Website"></a>
 </p>
 
 **oiseau** is a specialized **Discontinuous Galerkin Time-Domain (DGTD)**
@@ -15,21 +15,23 @@ wide range of complex materials, including dispersive and anisotropic media.
 > ⚠️ **Work in Progress**
 > oiseau is still under active development. APIs, features, and interfaces may evolve quickly.
 
-## ✨ Features (Planned)
+## ✨ Features and planned work
 
-- Modular DGTD core
-- Support for dispersive materials via ADE models
-- Anisotropic and doubly dispersive media handling
-- Vector fitting and complex pole-residue modeling
-- Future support for scripting interfaces (e.g., Python)
+- [x] Modular DGTD core
+- [x] Support for dispersive materials via ADE models
+- [ ] Anisotropic and doubly dispersive media handling
+- [ ] Vector fitting and complex pole-residue modeling
+- [x] Scripting support through Python bindings
 
 ## 📦 Installation
 
-Installation instructions will be added as the project matures and reaches a more stable phase.
+[Install with CMake, uv, or pip](https://tiagovla.github.io/oiseau/installation/).
 
 ## 📚 Documentation
 
-Complete documentation is in progress and will be released with the first stable version.
+Browse the [API reference](https://tiagovla.github.io/oiseau/docs/),
+[theory guide](https://tiagovla.github.io/oiseau/theory/), and
+[coverage report](https://tiagovla.github.io/oiseau/coverage/).
 
 ## 🤝 Contributing
 
