@@ -1,0 +1,21 @@
+{
+  "name": "oiseau-website",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "test": "node --test test/*.test.ts",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "astro": "^7.4.7",
+    "fast-xml-parser": "^5.12.2",
+    "katex": "^0.19.1",
+    "pagefind": "^1.6.0",
+    "tailwindcss": "^3.4.19"
+  }
+}
