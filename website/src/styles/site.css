@@ -1,0 +1,32 @@
+/*
+ * Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+ *
+ * This file is part of oiseau (https://github.com/tiagovla/oiseau)
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --bg: theme('colors.oiseau.bg');
+  --panel: theme('colors.oiseau.panel');
+  --line: theme('colors.oiseau.line');
+  --teal: theme('colors.oiseau.teal');
+  --orange: theme('colors.oiseau.orange');
+  --ink: theme('colors.oiseau.ink');
+  --soft: theme('colors.oiseau.soft');
+  --code: theme('colors.oiseau.code');
+  --bar: theme('colors.oiseau.bar');
+  --literal: theme('colors.oiseau.literal');
+  --codeInk: theme('colors.oiseau.codeInk');
+  --mono: ui-monospace, Consolas, monospace;
+}
+
+body > header {
+  background: #0b1e2df5;
+  border-bottom: 1px solid var(--line);
+}

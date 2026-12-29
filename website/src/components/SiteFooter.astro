@@ -1,0 +1,22 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { ownerUrl } from '../site';
+---
+
+<footer class="bg-oiseau-panel border-t border-oiseau-line mt-10 py-8 text-center">
+  <p class="text-sm text-oiseau-soft">
+    © <span id="current-year">{new Date().getFullYear()}</span> Oiseau Project —
+    Built with ❤️ by{' '}
+    <a
+      href={ownerUrl}
+      class="text-oiseau-teal hover:underline font-medium"
+    >
+      tiagovla
+    </a>
+  </p>
+</footer>
