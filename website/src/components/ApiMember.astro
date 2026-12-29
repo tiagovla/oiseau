@@ -1,0 +1,84 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { Member } from '../docs';
+import CodeBlock from './CodeBlock.astro';
+
+interface Props {
+  member: Member;
+  source?: string;
+}
+
+const { member, source } = Astro.props;
+---
+
+<article
+  class="api-member min-w-0 px-4 py-5 first:rounded-t-xl last:rounded-b-xl sm:px-5"
+  data-pagefind-weight="1"
+>
+  <div class="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    <span class="text-xs font-medium uppercase tracking-wide text-oiseau-soft">
+      {member.kind}
+    </span>
+    <h4
+      id={member.id}
+      class="min-w-0 break-words font-mono text-base font-semibold text-oiseau-teal"
+    >
+      {member.name}
+    </h4>
+    <a
+      data-pagefind-ignore
+      class="shrink-0 text-xs text-oiseau-soft hover:text-oiseau-teal"
+      href={`#${encodeURIComponent(member.id)}`}
+      aria-label={`Permalink to ${member.name}`}
+      title="Permalink"
+    >
+      #
+    </a>
+    {source && (
+      <a
+        data-pagefind-ignore
+        class="ml-auto text-xs text-oiseau-soft hover:text-oiseau-teal"
+        href={source}
+      >
+        Source{member.line ? ` · line ${member.line}` : ''}
+        <span class="ml-1" aria-hidden="true">
+          ↗
+        </span>
+      </a>
+    )}
+  </div>
+  <CodeBlock code={member.signature} compact />
+  {member.brief && (
+    <div
+      class="doc-prose mt-3 text-sm text-oiseau-ink"
+      set:html={member.brief}
+    />
+  )}
+  {member.description && (
+    <div
+      class="doc-prose mt-3 text-sm text-oiseau-ink"
+      set:html={member.description}
+    />
+  )}
+</article>
+
+<style is:global>
+  .api-member h4[id] {
+    scroll-margin-top: 9rem;
+  }
+  .api-member:has(h4:target) {
+    outline: 2px solid rgba(72, 203, 184, 0.75);
+    outline-offset: -2px;
+    background: rgba(72, 203, 184, 0.06);
+  }
+  .enum-value:target {
+    scroll-margin-top: 7rem;
+    outline: 2px solid rgba(72, 203, 184, 0.75);
+    outline-offset: 0.25rem;
+  }
+</style>

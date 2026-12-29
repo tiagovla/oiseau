@@ -1,0 +1,272 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import ApiMember from '../../components/ApiMember.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import type { Compound } from '../../docs';
+import { symbols } from '../../reference';
+import { coverageFiles } from '../../coverage';
+import { repositoryUrl, sitePath } from '../../site';
+
+interface Props {
+  compound: Compound;
+}
+
+export function getStaticPaths() {
+  return symbols.map((compound) => ({ params: { id: compound.id }, props: { compound } }));
+}
+
+const { compound } = Astro.props;
+
+function accessOrder(section: string) {
+  if (section.startsWith('private')) return 2;
+  if (section.startsWith('protected')) return 1;
+  return 0;
+}
+
+const ordered = compound.members.toSorted(
+  (a, b) => accessOrder(a.section) - accessOrder(b.section)
+);
+const groupedMembers = Map.groupBy(ordered, (member) => member.section);
+const byName = Map.groupBy(ordered, (member) => member.name);
+const memberIndex = ordered.map((member) => {
+  const overloads = byName.get(member.name)!;
+  const label =
+    overloads.length > 1
+      ? `${member.name} (${overloads.indexOf(member) + 1}/${overloads.length})`
+      : member.name;
+  return { id: member.id, signature: member.signature, label };
+});
+
+function sourceLink(file?: string, line?: number) {
+  if (!file) return undefined;
+  if (file.endsWith('/')) return `${repositoryUrl}/tree/master/${file}`;
+  const anchor = line ? `#L${line}` : '';
+  if (coverageFiles.some((entry) => entry.file === file)) {
+    return sitePath(`coverage/files/${file}/${anchor}`);
+  }
+  return `${repositoryUrl}/blob/master/${file}${anchor}`;
+}
+
+function sectionLabel(section: string) {
+  const labels: Record<string, string> = {
+    public: 'Public',
+    protected: 'Protected',
+    private: 'Private',
+    package: 'Package',
+    static: 'Static',
+    attrib: 'Attributes',
+    func: 'Functions',
+    type: 'Types',
+    enum: 'Enumerations',
+    define: 'Defines',
+    slot: 'Slots',
+    signal: 'Signals',
+    prototype: 'Prototypes',
+    var: 'Variables',
+    typedef: 'Typedefs',
+    friend: 'Friends',
+    property: 'Properties',
+    event: 'Events',
+    dcop: 'DCOP',
+    user: 'User',
+  };
+  return section
+    .split('-')
+    .map((part) => labels[part] ?? part)
+    .join(' ');
+}
+
+const kindLabels: Record<string, string> = {
+  dir: 'Directory',
+  file: 'File',
+  namespace: 'Namespace',
+  class: 'Class',
+  struct: 'Struct',
+  concept: 'Concept',
+};
+
+const hasMembers = compound.members.length > 0;
+const hasLongIndex = compound.members.length > 8;
+const showEmptyMembers =
+  !hasMembers && !compound.related.length && !['dir', 'file', 'concept'].includes(compound.kind);
+---
+
+<DocsLayout title={`${compound.name} – API reference`} current={compound.id}>
+  <article class="docs-content">
+    <nav aria-label="Breadcrumb" class="mb-7 text-sm text-oiseau-soft">
+      <a class="hover:text-oiseau-teal" href={sitePath('docs/')}>
+        API reference
+      </a>
+      <span class="px-2 text-oiseau-soft" aria-hidden="true">
+        /
+      </span>
+      <span class="text-oiseau-ink">{compound.kind}</span>
+    </nav>
+
+    <header class="min-w-0 border-b border-oiseau-line pb-8">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-md border border-oiseau-teal/25 bg-oiseau-teal/10 px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-oiseau-teal">
+          {compound.kind}
+        </span>
+        {compound.file && (
+          <a
+            class="break-all text-xs text-oiseau-soft hover:text-oiseau-teal"
+            href={sourceLink(compound.file, compound.line)}
+          >
+            {compound.file}
+            {compound.line ? `:${compound.line}` : ''}
+            <span class="ml-1" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        )}
+      </div>
+      <h1
+        data-pagefind-meta="title"
+        data-pagefind-weight="2"
+        class="mt-4 break-words text-3xl font-bold tracking-tight text-oiseau-ink sm:text-4xl lg:text-5xl"
+      >
+        {compound.name}
+      </h1>
+      {compound.signature && (
+        <div class="mt-5">
+          <CodeBlock code={compound.signature} />
+        </div>
+      )}
+      {compound.brief && (
+        <div class="doc-prose mt-5 max-w-3xl text-base text-oiseau-ink" set:html={compound.brief} />
+      )}
+    </header>
+
+    <div
+      class:list={[
+        'mt-8 grid min-w-0 gap-8',
+        hasLongIndex ? 'lg:grid-cols-[minmax(0,1fr)_15rem]' : '',
+      ]}
+    >
+      <div class="min-w-0">
+        {compound.description && (
+          <section aria-labelledby="description-heading" class="mb-10">
+            <h2 id="description-heading" class="mb-4 text-xl font-semibold text-oiseau-ink">
+              Description
+            </h2>
+            <div class="doc-prose max-w-4xl text-oiseau-ink" set:html={compound.description} />
+          </section>
+        )}
+
+        {compound.related.length > 0 && (
+          <section aria-labelledby="related-heading" class="mb-10">
+            <h2
+              id="related-heading"
+              class="mb-3 text-sm font-semibold uppercase tracking-wider text-oiseau-soft"
+            >
+              Related references
+            </h2>
+            <div class="flex flex-wrap gap-2">
+              {compound.related.map((item) => (
+                <a
+                  class="max-w-full rounded-lg border border-oiseau-line bg-oiseau-bar px-3 py-2 text-sm
+                    hover:border-oiseau-teal/40 hover:text-oiseau-teal"
+                  href={sitePath(`docs/${item.id}/`)}
+                >
+                  <span class="mr-2 text-xs text-oiseau-soft">
+                    {kindLabels[item.kind] ?? item.kind}
+                  </span>
+                  <span class="break-all">{item.name}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {hasMembers && (
+          <nav
+            data-pagefind-ignore
+            class="mb-8 rounded-xl border border-oiseau-line bg-white/[0.025] p-4 lg:hidden"
+            aria-label="Members on this page"
+          >
+            <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-oiseau-soft">
+              Members on this page
+            </p>
+            <ul class="flex flex-wrap gap-x-4 gap-y-2">
+              {memberIndex.map((member) => (
+                <li>
+                  <a
+                    title={member.signature}
+                    class="break-words text-sm text-oiseau-soft hover:text-oiseau-teal"
+                    href={`#${encodeURIComponent(member.id)}`}
+                  >
+                    {member.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+
+        {hasMembers && (
+          <section aria-labelledby="members-heading">
+            <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-oiseau-line pb-3">
+              <h2 id="members-heading" class="text-2xl font-semibold text-oiseau-ink">
+                Members
+              </h2>
+              <span class="text-sm tabular-nums text-oiseau-soft">
+                {compound.members.length} documented
+              </span>
+            </div>
+            {[...groupedMembers].map(([section, members]) => (
+              <section class="mb-9" aria-label={sectionLabel(section)}>
+                <h3 class="mb-3 text-sm font-semibold uppercase tracking-wider text-oiseau-soft">
+                  {sectionLabel(section)}
+                </h3>
+                <div class="divide-y divide-oiseau-line rounded-xl border border-oiseau-line bg-oiseau-panel">
+                  {members.map((member) => (
+                    <ApiMember member={member} source={sourceLink(member.file, member.line)} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </section>
+        )}
+        {showEmptyMembers && (
+          <p class="rounded-xl border border-oiseau-line bg-oiseau-bar p-5 text-sm text-oiseau-soft">
+            No members are documented for this {compound.kind.toLowerCase()}.
+          </p>
+        )}
+      </div>
+
+      {hasLongIndex && (
+        <aside
+          data-pagefind-ignore
+          class="min-w-0 self-start lg:sticky lg:top-24"
+          aria-label="On this page"
+        >
+          <p class="mb-3 text-xs font-semibold uppercase tracking-wider text-oiseau-soft">
+            On this page
+          </p>
+          <nav class="max-h-[calc(100vh-8rem)] overflow-y-auto border-l border-oiseau-line pl-3">
+            <ul class="space-y-1.5">
+              {memberIndex.map((member) => (
+                <li>
+                  <a
+                    title={member.signature}
+                    class="block break-words py-0.5 text-xs text-oiseau-soft hover:text-oiseau-teal"
+                    href={`#${member.id}`}
+                  >
+                    {member.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+      )}
+    </div>
+  </article>
+</DocsLayout>

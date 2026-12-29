@@ -1,0 +1,160 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CodePanels from '../components/CodePanels.astro';
+import SiteLayout from './SiteLayout.astro';
+import DocsShell from '../components/DocsShell.astro';
+import { groups } from '../reference';
+import { sitePath } from '../site';
+import 'katex/dist/katex.min.css';
+
+interface Props {
+  title: string;
+  current?: string;
+}
+
+const { title, current } = Astro.props;
+const navigation = groups.map(({ label, items }) => ({
+  label,
+  items: items.map((item) => ({
+    name: item.name.replace(/^oiseau::/, ''),
+    title: item.file ?? item.name,
+    href: sitePath(`docs/${item.id}/`),
+    current: item.id === current,
+  })),
+}));
+---
+
+<SiteLayout title={title}>
+  <CodePanels />
+  <DocsShell section="docs" groups={navigation}>
+    <slot />
+  </DocsShell>
+</SiteLayout>
+
+<style is:global>
+  .doc-prose {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font-size: 0.96rem;
+    line-height: 1.78;
+  }
+  .doc-prose :where(h1, h2, h3, h4) {
+    color: var(--ink);
+    font-weight: 680;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+  .doc-prose h2 {
+    margin: 2.5rem 0 0.8rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.45rem;
+  }
+  .doc-prose h3 {
+    margin: 1.8rem 0 0.6rem;
+    font-size: 1.13rem;
+  }
+  .doc-prose p,
+  .doc-prose ul,
+  .doc-prose ol {
+    margin: 0.9rem 0;
+  }
+  .doc-prose ul,
+  .doc-prose ol {
+    padding-left: 1.45rem;
+  }
+  .doc-prose li {
+    margin: 0.35rem 0;
+  }
+  .doc-prose a {
+    color: var(--teal);
+    text-decoration: underline;
+    text-decoration-color: #3e948c;
+    text-underline-offset: 0.2em;
+  }
+  .doc-prose code {
+    padding: 0.13em 0.35em;
+    border: 1px solid rgba(125, 158, 174, 0.16);
+    border-radius: 0.3rem;
+    background: var(--panel);
+    color: var(--teal);
+    font:
+      0.87em ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+  }
+  .doc-prose pre:not(oiseau-code pre) {
+    overflow-x: auto;
+    padding: 1rem 1.2rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    background: var(--code);
+  }
+  .doc-prose pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+  .doc-prose blockquote {
+    margin: 1.25rem 0;
+    padding: 0.25rem 1rem;
+    border-left: 2px solid var(--teal);
+    color: var(--soft);
+  }
+  .doc-prose table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+  }
+  .doc-prose th,
+  .doc-prose td {
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--line);
+    text-align: left;
+  }
+  .doc-prose th {
+    color: var(--ink);
+    background: var(--bar);
+  }
+  .doc-prose img {
+    max-width: 100%;
+    height: auto;
+  }
+  .doc-prose .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+  }
+
+  .docs-main [id] {
+    scroll-margin-top: 7rem;
+  }
+  .doc-prose ul {
+    list-style: disc;
+  }
+  .doc-prose ol {
+    list-style: decimal;
+  }
+  .doc-prose :where(section, .enum-value) {
+    margin-block: 1rem;
+  }
+  .doc-prose dt {
+    margin-top: 0.6rem;
+  }
+  .doc-prose dd {
+    margin-left: 1rem;
+  }
+  .doc-prose dd p {
+    margin: 0.25rem 0;
+  }
+</style>

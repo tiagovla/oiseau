@@ -1,0 +1,252 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { groups, guide, symbols } from '../../reference';
+import { repositoryUrl, sitePath } from '../../site';
+
+const startingPoints = [
+  ['mesh::Mesh', 'Inspect cells, vertices and connectivity.'],
+  ['dg::Space', 'Set polynomial orders and element geometry.'],
+  ['dg::EquationSystem', 'Define the equations to solve.'],
+  ['dg::Problem', 'Assign materials and boundary conditions.'],
+].flatMap(([name, description]) => {
+  const entry = symbols.find((item) => item.name === `oiseau::${name}`);
+  return entry ? [{ id: entry.id, name: entry.name, description }] : [];
+});
+
+// Project a triangular grid over a localized wave.
+function point(i: number, j: number) {
+  const x = i - 8;
+  const y = j - 5;
+  const height = 86 * Math.exp(-(x * x + y * y) / 12);
+  return `${170 + 14 * (x - y)},${136 + 5 * (x + y) - Math.round(height)}`;
+}
+let mesh = '';
+for (let row = 0; row < 10; row++) {
+  for (let col = 0; col < 16; col++) {
+    mesh += `M${point(col, row)} L${point(col + 1, row)} ${point(col, row + 1)} Z`;
+  }
+}
+---
+
+<DocsLayout title="C++ API reference – oiseau">
+  <div class="docs-content">
+    <header class="intro">
+      <svg viewBox="0 0 340 210" fill="none" aria-hidden="true">
+        <path d={mesh} stroke="currentColor" stroke-width=".8" />
+      </svg>
+      <p class="eyebrow">oiseau / C++</p>
+      <h1 data-pagefind-meta="title">API reference</h1>
+      <p class="lead">
+        Explore the meshes, discrete spaces and equations that make up an oiseau simulation.
+      </p>
+      <div class="links">
+        {groups.length > 0 && <a href="#index">Browse the index ↓</a>}
+        <a href={sitePath('theory/')}>Theory</a>
+        <a href={repositoryUrl}>GitHub ↗</a>
+      </div>
+    </header>
+
+    {startingPoints.length > 0 && (
+      <section aria-labelledby="start">
+        <h2 id="start">Core types</h2>
+        <div class="types">
+          {startingPoints.map(({ id, name, description }) => (
+            <a href={sitePath(`docs/${id}/`)}>
+              <code>{name.replace(/^oiseau::/, '')}</code>
+              <span>{description}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {groups.length ? (
+      <section aria-labelledby="index" data-pagefind-ignore>
+        <h2 id="index">Reference index</h2>
+        {groups.map(({ label, items }) => (
+          <details>
+            <summary>
+              {label} <span>{items.length}</span>
+            </summary>
+            <ul>
+              {items.map((item) => (
+                <li>
+                  <a href={sitePath(`docs/${item.id}/`)}>{item.name}</a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </section>
+    ) : (
+      !guide && (
+        <p class="mt-8 text-oiseau-ink">
+          This preview has no API data. Run <code>make website</code> from the repository root to
+          generate the reference.
+        </p>
+      )
+    )}
+
+    {guide?.description && (
+      <section aria-labelledby="guide">
+        <h2 id="guide">Project guide</h2>
+        <div class="doc-prose" set:html={guide.description} />
+      </section>
+    )}
+  </div>
+</DocsLayout>
+
+<style>
+  .intro {
+    position: relative;
+    isolation: isolate;
+    padding: 1rem 0 2rem;
+    border-bottom: 1px solid var(--line);
+  }
+  svg {
+    position: absolute;
+    z-index: -1;
+    right: 0;
+    top: 0;
+    width: 42%;
+    height: 100%;
+    color: var(--teal);
+    mask-image: linear-gradient(110deg, transparent 4%, #000 58%, #0006);
+  }
+  .eyebrow {
+    font:
+      600 0.78rem ui-monospace,
+      monospace;
+    color: var(--teal);
+    letter-spacing: 0.08em;
+  }
+  h1,
+  h2 {
+    font-weight: 650;
+    color: var(--ink);
+    letter-spacing: -0.04em;
+  }
+  h1 {
+    margin: 0.8rem 0;
+    font-size: clamp(2.35rem, 4.8vw, 4.6rem);
+    line-height: 1.1;
+  }
+  h2 {
+    margin: 2rem 0 1rem;
+    font-size: 1.45rem;
+  }
+  .lead {
+    max-width: min(56%, 31rem);
+    color: var(--soft);
+    line-height: 1.7;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.3rem;
+    margin-top: 1.4rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--teal);
+  }
+  .links a:hover,
+  li a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+  .types {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .types a {
+    padding: 1.1rem 1.25rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.7rem;
+  }
+  .types a:hover {
+    border-color: #388b82;
+    background: var(--bar);
+  }
+  .types a::before {
+    content: '↗';
+    float: right;
+    color: var(--soft);
+  }
+  .types code {
+    color: var(--teal);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .types span {
+    display: block;
+    color: var(--soft);
+    font-size: 0.86rem;
+    margin-top: 0.4rem;
+  }
+  details {
+    border-top: 1px solid var(--line);
+  }
+  details:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  summary {
+    padding: 0.9rem 0.25rem;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  summary::marker,
+  summary:hover {
+    color: var(--teal);
+  }
+  summary span {
+    float: right;
+    color: var(--soft);
+    font:
+      0.85rem/1.5rem ui-monospace,
+      monospace;
+  }
+  ul {
+    columns: 18rem;
+    column-gap: 1.5rem;
+    padding: 0 0.3rem 1rem;
+  }
+  li {
+    break-inside: avoid;
+  }
+  li a {
+    display: block;
+    padding: 0.35rem 0;
+    color: var(--teal);
+    font:
+      0.84rem/1.5 ui-monospace,
+      monospace;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 680px), (min-width: 801px) and (max-width: 940px) {
+    .types {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 680px) {
+    svg {
+      width: 60%;
+      height: 7rem;
+      right: -1rem;
+      opacity: 0.32;
+    }
+    .lead {
+      max-width: none;
+    }
+    .intro {
+      padding-top: 0.25rem;
+    }
+  }
+</style>
