@@ -1,0 +1,39 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+---
+
+<figure>
+  <canvas
+    id="surface"
+    aria-label="Rotatable analytical electric field in a perfectly conducting cavity"
+  ></canvas>
+  <figcaption class="control">
+    <label>
+      <span>
+        PEC cavity · E<sub>z</sub>
+      </span>
+      <select id="mode" aria-label="Cavity mode">
+        <option value="32">TM₃₂</option>
+        <option value="11">TM₁₁</option>
+        <option value="21">TM₂₁</option>
+        <option value="43">TM₄₃</option>
+      </select>
+    </label>
+    <button id="motion" aria-label="Pause field">
+      Ⅱ
+    </button>
+    <input type="range" min="0" max="1000" value="0" aria-label="Fraction of a period" id="time" />
+    <output aria-live="off" id="stamp">
+      0.00 T
+    </output>
+    <button id="turn" aria-label="Rotate view" title="Rotate view">
+      ↻
+    </button>
+  </figcaption>
+</figure>
+
+<script src="../fields.js"></script>

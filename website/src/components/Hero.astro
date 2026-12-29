@@ -1,0 +1,69 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { sitePath } from '../site';
+import HeroWaves from './HeroWaves.astro';
+---
+
+<section class="hero">
+  <div class="wrap split">
+    <div>
+      <div class="eyebrow">Computational electromagnetics</div>
+      <h1>
+        A modern
+        <br />
+        <strong>DGTD</strong>
+        <span>framework</span>
+      </h1>
+      <p>
+        Simulate electromagnetic waves in complex materials with Oiseau’s C++ solvers and Python
+        bindings.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href={sitePath('installation/')}>
+          Get started &nbsp; →
+        </a>
+        <a class="btn" href="#examples">
+          Explore examples
+        </a>
+      </div>
+      <div class="status">Under development · APIs may change</div>
+    </div>
+    <HeroWaves />
+  </div>
+</section>
+<section class="strip">
+  <div class="wrap cols">
+    <article>
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M4 14 22 4 43 12 40 35 18 44 4 34Z M4 14 25 23 43 12M25 23 18 44M22 4 25 23 40 35M4 34 25 23" />
+      </svg>
+      <div>
+        <h3>Mixed meshes</h3>
+        <p>Combine triangles and quadrilaterals with different polynomial orders.</p>
+      </div>
+    </article>
+    <article>
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M2 24Q10 0 18 24T34 24T46 18M2 24Q10 42 18 24T34 24T46 30M24 3V45" />
+      </svg>
+      <div>
+        <h3>Dispersive materials</h3>
+        <p>Model how a Lorentz medium responds to a passing pulse.</p>
+      </div>
+    </article>
+    <article>
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M15 12 3 24 15 36M33 12 45 24 33 36M29 6 19 42" />
+      </svg>
+      <div>
+        <h3>C++ and Python</h3>
+        <p>Express the same field equations in either language.</p>
+      </div>
+    </article>
+  </div>
+</section>
