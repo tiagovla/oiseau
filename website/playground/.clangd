@@ -1,0 +1,5 @@
+CompileFlags:
+  CompilationDatabase: ../../build/website/playground
+
+Diagnostics:
+  MissingIncludes: None

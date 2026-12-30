@@ -26,6 +26,7 @@ add_custom_target(
     COMMAND
         emcmake ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/playground -B
         ${CMAKE_BINARY_DIR}/playground -G Ninja -DCMAKE_BUILD_TYPE=Release
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}/playground
     COMMENT "Building the dielectric playground"
     VERBATIM
