@@ -38,14 +38,16 @@ struct AuxiliaryBlock {
 struct State {
   /// A cell's indices in Space and its read-only [nodes, fields] array view.
   struct CellView {
+    /// Read-only view indexed by node and field.
     using Values = decltype(xt::view(std::declval<const xt::xarray<double>&>(), std::size_t{0},
                                      xt::all(), xt::all()));
 
-    std::size_t group_index{};
-    std::size_t group_cell_index{};
-    Values values;
+    std::size_t group_index{};       ///< Element group containing the cell.
+    std::size_t group_cell_index{};  ///< Cell row within the group.
+    Values values;                   ///< Field values at each cell node.
   };
 
+  /// Primary values indexed by group, then cell, node and field.
   std::vector<xt::xarray<double>> groups;
   /// [active cells, nodes, local fields] in LinearDG::auxiliary_blocks() order.
   std::vector<xt::xtensor<double, 3>> auxiliary{};

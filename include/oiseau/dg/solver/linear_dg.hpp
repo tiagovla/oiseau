@@ -52,8 +52,11 @@ class LinearDG {
   static_assert(Dimension >= 1 && Dimension <= 3);
 
  public:
+  /// Field values grouped by element type and order.
   using State = solver::State;
+  /// Face normal in physical coordinates.
   using Normal = std::array<double, Dimension>;
+  /// Initial field value as a function of position.
   using InitialCondition =
       std::conditional_t<Dimension == 1, std::function<double(double)>,
                          std::conditional_t<Dimension == 2, std::function<double(double, double)>,
@@ -65,28 +68,39 @@ class LinearDG {
    */
   using BoundaryState =
       std::function<void(std::span<const double>, const Normal&, std::span<double>)>;
+  /// Wave speed bound along a face normal.
   using WaveSpeed = std::function<double(const Normal&)>;
 
   /// Both normal fluxes use the interior normal and exclude symbolic time factors.
   /// Boundary faces expose the interior material on both sides.
   struct FaceSample {
-    std::span<const double> interior_trace;
-    std::span<const double> exterior_trace;
-    const Normal& outward_normal;
-    std::span<const double> interior_normal_flux;
-    std::span<const double> exterior_normal_flux;
-    const Material& left_material;
-    const Material& right_material;
+    std::span<const double> interior_trace;        ///< Field values on the local side.
+    std::span<const double> exterior_trace;        ///< Neighbor or boundary field values.
+    const Normal& outward_normal;                  ///< Unit normal pointing out of the local cell.
+    std::span<const double> interior_normal_flux;  ///< Local flux along the outward normal.
+    std::span<const double> exterior_normal_flux;  ///< Exterior flux along the same normal.
+    const Material& left_material;                 ///< Material in the local cell.
+    const Material& right_material;  ///< Neighbor material or local material at a boundary.
 
+    /// Return the outward normal.
     const Normal& normal() const { return outward_normal; }
+    /// Return the local material.
     const Material& interior_material() const { return left_material; }
+    /// Return the material across the face.
     const Material& exterior_material() const { return right_material; }
+    /// Read a local field value.
     double interior(std::size_t field) const { return interior_trace[field]; }
+    /// Read an exterior field value.
     double exterior(std::size_t field) const { return exterior_trace[field]; }
+    /// Exterior value minus interior value.
     double jump(std::size_t field) const { return exterior(field) - interior(field); }
+    /// Arithmetic mean of the two traces.
     double average(std::size_t field) const { return 0.5 * (interior(field) + exterior(field)); }
+    /// Read a local normal flux.
     double interior_flux(std::size_t field) const { return interior_normal_flux[field]; }
+    /// Read an exterior normal flux.
     double exterior_flux(std::size_t field) const { return exterior_normal_flux[field]; }
+    /// Arithmetic mean of the two normal fluxes.
     double average_flux(std::size_t field) const {
       return 0.5 * (interior_flux(field) + exterior_flux(field));
     }
@@ -94,9 +108,10 @@ class LinearDG {
   /// Write one numerical normal flux per field into the supplied output buffer.
   using NumericalFlux = std::function<void(const FaceSample&, std::span<double>)>;
 
+  /// Callbacks and sampling choices for face terms.
   struct Policies {
-    NumericalFlux flux{};
-    BoundaryState boundary_state{};
+    NumericalFlux flux{};            ///< Compute the numerical flux at a face sample.
+    BoundaryState boundary_state{};  ///< Supply exterior values at domain boundaries.
     /** @brief Face flux sampling. Defaults to quadrature for nonlinear flux accuracy. */
     FaceIntegration face_integration = FaceIntegration::Quadrature;
     /** @brief Couple geometrically matching unmatched faces, including hanging nodes. */
@@ -109,10 +124,12 @@ class LinearDG {
    */
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, EquationSystem equations,
            Policies policies);
+  /// Compile equations on an existing space.
   LinearDG(const Space& space, EquationSystem equations, Policies policies);
 
   /// Compile the problem for this space. Supply a boundary state in only one place.
   LinearDG(const Space& space, const Problem& problem, Policies policies);
+  /// Build a space from cell orders and compile the problem.
   LinearDG(mesh::Mesh& mesh, const std::vector<unsigned>& orders, const Problem& problem,
            Policies policies);
 
@@ -143,10 +160,14 @@ class LinearDG {
 
   LinearDG(const LinearDG&) = delete;
   LinearDG& operator=(const LinearDG&) = delete;
+  /// Transfer solver ownership.
   LinearDG(LinearDG&&) noexcept;
+  /// Replace this solver by moving another solver into it.
   LinearDG& operator=(LinearDG&&) noexcept;
 
+  /// Return the space used for assembly.
   const Space& space() const;
+  /// Return the compiled equation system.
   const EquationSystem& equations() const;
   /**
    * @brief Return the mapping for each array in State::auxiliary.
@@ -158,6 +179,7 @@ class LinearDG {
   [[nodiscard]] std::span<const AuxiliaryBlock> auxiliary_blocks() const;
   /** @brief Builds the local Lax-Friedrichs (Rusanov) numerical flux policy. */
   static NumericalFlux rusanov(WaveSpeed wave_speed);
+  /// Allocate a zero state with the solver layout.
   [[nodiscard]] State zero_state() const;
   /**
    * @brief Creates a zero state and samples the given scalar field at every DG node.
@@ -170,7 +192,9 @@ class LinearDG {
   /// call.
   class Workspace {
    public:
+    /// Transfer ownership of the scratch buffers.
     Workspace(Workspace&&) noexcept;
+    /// Replace the scratch buffers by moving another workspace into this one.
     Workspace& operator=(Workspace&&) noexcept;
     ~Workspace();
 
@@ -185,10 +209,12 @@ class LinearDG {
   [[nodiscard]] Workspace make_workspace() const;
   /// Evaluate the residual at a Runge-Kutta stage time. Required for TF/SF sources.
   State rhs(double time, const State& state) const;
+  /// Evaluate the residual at the given time using reusable buffers.
   void rhs(double time, const State& input, State& output, Workspace& workspace) const;
   /// Untimed overloads are for source-free problems.
   /// Overwrite a distinct, correctly shaped output. A throwing callback may leave partial output.
   void rhs(const State& input, State& output, Workspace& workspace) const;
+  /// Return the residual for a source-free problem.
   State rhs(const State& state) const;
 
  private:
