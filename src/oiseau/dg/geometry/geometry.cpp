@@ -392,28 +392,44 @@ Geometry::CellGeometry::Evaluation evaluate_polynomial(const Geometry::CellGeome
 // The determinant has degree d*g-1 per tensor axis, or total degree d*(g-1)
 // on a simplex. The collapsed cube parameterization preserves the latter bound
 // per axis. Bound its range by the Bernstein coefficients on each box.
-void validate_mapping(const Geometry::CellGeometry& cell) {
-  const auto dim = cell.dimension();
-  const bool simplex =
-      cell.kind() == mesh::CellKind::Triangle || cell.kind() == mesh::CellKind::Tetrahedron;
-  const auto degree = simplex ? dim * (cell.order() - 1) : dim * cell.order() - 1;
-  const auto n = degree + 1;
-  Matrix basis = Matrix::from_shape({n, n});
-  for (std::size_t i = 0; i < n; ++i) {
-    const double t = static_cast<double>(i) / degree;
-    double binomial = 1.0;
-    for (std::size_t j = 0; j < n; ++j) {
-      basis(i, j) = binomial * std::pow(t, j) * std::pow(1 - t, degree - j);
-      binomial *= static_cast<double>(degree - j) / (j + 1);
+class MappingValidator {
+ public:
+  explicit MappingValidator(const Geometry::CellGeometry& cell)
+      : m_cell(cell),
+        dim(cell.dimension()),
+        simplex(cell.kind() == mesh::CellKind::Triangle ||
+                cell.kind() == mesh::CellKind::Tetrahedron),
+        degree(simplex ? dim * (cell.order() - 1) : dim * cell.order() - 1),
+        n(degree + 1),
+        count(dim == 3   ? n * n * n
+              : dim == 2 ? n * n
+                         : n),
+        sign(std::copysign(1.0, cell.determinant())),
+        inverse(bernstein_inverse()) {}
+
+  void validate() const { check({}, {1, 1, 1}, 0); }
+
+ private:
+  struct Samples {
+    std::vector<double> coefficients;
+    double scale = 0.0;
+  };
+
+  Matrix bernstein_inverse() const {
+    Matrix basis = Matrix::from_shape({n, n});
+    for (std::size_t i = 0; i < n; ++i) {
+      const double t = static_cast<double>(i) / degree;
+      double binomial = 1.0;
+      for (std::size_t j = 0; j < n; ++j) {
+        basis(i, j) = binomial * std::pow(t, j) * std::pow(1 - t, degree - j);
+        binomial *= static_cast<double>(degree - j) / (j + 1);
+      }
     }
+    return xt::linalg::inv(basis);
   }
-  const Matrix inverse = xt::linalg::inv(basis);
-  const auto count = dim == 3 ? n * n * n : dim == 2 ? n * n : n;
-  const auto sign = std::copysign(1.0, cell.determinant());
-  const auto check = [&](this const auto& self, FacePoint low, FacePoint high,
-                         unsigned depth) -> void {
-    std::vector<double> coefficients(count);
-    double scale = 0;
+
+  Samples sample_determinant(const FacePoint& low, const FacePoint& high) const {
+    Samples samples{.coefficients = std::vector<double>(count)};
     for (std::size_t i = 0; i < count; ++i) {
       auto index = i;
       double remaining = 1;
@@ -424,13 +440,17 @@ void validate_mapping(const Geometry::CellGeometry& cell) {
         if (simplex) remaining *= 1 - t;
         index /= n;
       }
-      const auto metrics = cell.evaluate(point);
-      coefficients[i] = sign * metrics.determinant;
-      if (coefficients[i] <= 0) throw std::invalid_argument("Folded cell mapping");
-      scale = std::accumulate(
-          metrics.jacobian.begin(), metrics.jacobian.end(), scale,
+      const auto metrics = m_cell.evaluate(point);
+      samples.coefficients[i] = sign * metrics.determinant;
+      if (samples.coefficients[i] <= 0) throw std::invalid_argument("Folded cell mapping");
+      samples.scale = std::accumulate(
+          metrics.jacobian.begin(), metrics.jacobian.end(), samples.scale,
           [](double current, double entry) { return std::max(current, std::abs(entry)); });
     }
+    return samples;
+  }
+
+  void convert_to_bernstein(std::vector<double>& coefficients) const {
     std::vector<double> line(n);
     for (std::size_t stride = 1; stride < count; stride *= n) {
       for (std::size_t base = 0; base < count; ++base) {
@@ -442,8 +462,13 @@ void validate_mapping(const Geometry::CellGeometry& cell) {
         }
       }
     }
-    if (std::ranges::min(coefficients) >
-        100 * std::numeric_limits<double>::epsilon() * std::pow(scale, dim)) {
+  }
+
+  void check(const FacePoint& low, const FacePoint& high, unsigned depth) const {
+    auto samples = sample_determinant(low, high);
+    convert_to_bernstein(samples.coefficients);
+    if (std::ranges::min(samples.coefficients) >
+        100 * std::numeric_limits<double>::epsilon() * std::pow(samples.scale, dim)) {
       return;
     }
     // Conservatively reject cells whose sign remains unresolved after subdivision.
@@ -451,16 +476,59 @@ void validate_mapping(const Geometry::CellGeometry& cell) {
     const auto axis = depth % dim;
     auto left_high = high, right_low = low;
     left_high[axis] = right_low[axis] = std::midpoint(low[axis], high[axis]);
-    self(low, left_high, depth + 1);
-    self(right_low, high, depth + 1);
-  };
-  check({}, {1, 1, 1}, 0);
+    check(low, left_high, depth + 1);
+    check(right_low, high, depth + 1);
+  }
+
+  const Geometry::CellGeometry& m_cell;
+  std::size_t dim;
+  bool simplex;
+  std::size_t degree;
+  std::size_t n;
+  std::size_t count;
+  double sign;
+  Matrix inverse;
+};
+
+void validate_mapping(const Geometry::CellGeometry& cell) { MappingValidator(cell).validate(); }
+
+bool is_affine_mapping(const ReferenceCellGeometry& reference, const std::vector<Point>& nodes,
+                       const auto& jacobian, double tolerance) {
+  const auto anchor = reference.basis_vertices[0];
+  for (std::size_t vertex = 0; vertex < nodes.size(); ++vertex) {
+    const auto reference_offset = reference.points[vertex] - reference.points[anchor];
+    const auto expected = xt::linalg::dot(jacobian, reference_offset);
+    const auto actual = nodes[vertex] - nodes[anchor];
+    if (xt::linalg::norm(expected - actual, 2) > tolerance) return false;
+  }
+  return true;
 }
 
 }  // namespace
 
 /// Build physical cell mappings from mesh geometry.
 struct Geometry::Builder {
+  /// Populate face geometry for an affine cell.
+  static void set_affine_faces(CellGeometry& cell, const ReferenceCellGeometry& reference,
+                               const std::vector<Point>& physical_nodes, std::size_t dimension) {
+    const auto cell_centroid = centroid(physical_nodes);
+    for (const auto& reference_face : reference.faces) {
+      std::vector<Point> physical_face;
+      physical_face.reserve(reference_face.vertices.size());
+      std::ranges::transform(
+          reference_face.vertices, std::back_inserter(physical_face),
+          [&physical_nodes](std::size_t vertex) -> const Point& { return physical_nodes[vertex]; });
+      const auto measure = face_measure(physical_face, dimension - 1);
+      if (!std::isfinite(measure) || measure <= 0.0) {
+        throw std::invalid_argument("A cell face must have finite, nonzero measure");
+      }
+      const auto normal = point_array(face_normal(physical_face, cell_centroid, dimension));
+      cell.m_faces.push_back({.outward_normal = normal,
+                              .measure = measure,
+                              .surface_jacobian = measure / reference_face.measure});
+    }
+  }
+
   /// Populate face geometry for a curved cell.
   static void set_curved_faces(CellGeometry& cell, const ReferenceCellGeometry& reference) {
     constexpr std::array kinds{mesh::CellKind::Point, mesh::CellKind::Interval,
@@ -502,17 +570,7 @@ struct Geometry::Builder {
     const auto physical_edges = edge_matrix(physical_nodes, reference.basis_vertices, dimension);
     const auto jacobian = xt::linalg::dot(physical_edges, reference.inverse_edges);
     const auto tolerance = affine_tolerance(physical_nodes, dimension);
-    const auto anchor = reference.basis_vertices[0];
-    bool is_affine = true;
-    for (std::size_t vertex_index = 0; vertex_index < physical_nodes.size(); ++vertex_index) {
-      const auto reference_offset = reference.points[vertex_index] - reference.points[anchor];
-      const auto expected = xt::linalg::dot(jacobian, reference_offset);
-      const auto actual = physical_nodes[vertex_index] - physical_nodes[anchor];
-      if (xt::linalg::norm(expected - actual, 2) > tolerance) {
-        is_affine = false;
-        break;
-      }
-    }
+    const auto is_affine = is_affine_mapping(reference, physical_nodes, jacobian, tolerance);
 
     CellGeometry cell_geometry;
     cell_geometry.m_mesh_cell_index = cell_index;
@@ -526,22 +584,7 @@ struct Geometry::Builder {
     cell_geometry.m_jacobian = padded_matrix(jacobian, dimension);
     cell_geometry.m_inverse_jacobian = padded_matrix(xt::linalg::inv(jacobian), dimension);
     cell_geometry.m_faces.reserve(reference.faces.size());
-    const auto cell_centroid = centroid(physical_nodes);
-    for (const auto& reference_face : reference.faces) {
-      std::vector<Point> physical_face;
-      physical_face.reserve(reference_face.vertices.size());
-      std::ranges::transform(
-          reference_face.vertices, std::back_inserter(physical_face),
-          [&physical_nodes](std::size_t vertex) -> const Point& { return physical_nodes[vertex]; });
-      const auto measure = face_measure(physical_face, dimension - 1);
-      if (!std::isfinite(measure) || measure <= 0.0) {
-        throw std::invalid_argument("A cell face must have finite, nonzero measure");
-      }
-      const auto normal = point_array(face_normal(physical_face, cell_centroid, dimension));
-      cell_geometry.m_faces.push_back({.outward_normal = normal,
-                                       .measure = measure,
-                                       .surface_jacobian = measure / reference_face.measure});
-    }
+    set_affine_faces(cell_geometry, reference, physical_nodes, dimension);
     return cell_geometry;
   }
 };
