@@ -648,6 +648,50 @@ Geometry::Geometry(const mesh::Mesh& mesh) : m_mesh(mesh) {
   }
 }
 
+namespace {
+
+FacePoint face_reference_point(std::span<const FacePoint> vertices,
+                               const std::array<double, 4>& weights, std::size_t dimension) {
+  FacePoint point{};
+  for (std::size_t k = 0; k < vertices.size(); ++k) {
+    for (std::size_t i = 0; i < dimension; ++i) point[i] += weights[k] * vertices[k][i];
+  }
+  return point;
+}
+
+FacePoint reference_face_area(std::span<const FacePoint> vertices, std::array<double, 2> uv,
+                              std::size_t dimension) {
+  if (dimension == 2) {
+    return {0.5 * (vertices[1][1] - vertices[0][1]), 0.5 * (vertices[0][0] - vertices[1][0]), 0};
+  }
+  if (dimension == 3) return face_area_vector(vertices, uv[0], uv[1]);
+  return {1, 0, 0};
+}
+
+std::pair<FacePoint, double> map_face_normal(const FacePoint& area, const FacePoint& point,
+                                             const FacePoint& center,
+                                             const Geometry::CellGeometry::Evaluation& metrics,
+                                             std::size_t dimension) {
+  double orientation = 0;
+  FacePoint normal{};
+  // Nanson's formula, oriented in reference space to include reversed cells.
+  for (std::size_t j = 0; j < dimension; ++j) {
+    orientation += area[j] * (point[j] - center[j]);
+    for (std::size_t i = 0; i < dimension; ++i) {
+      normal[i] += metrics.inverse_jacobian[3 * j + i] * area[j];
+    }
+  }
+  const auto length = std::hypot(normal[0], normal[1], normal[2]);
+  if (!std::isfinite(length) || length == 0 || orientation == 0) {
+    throw std::invalid_argument("Invalid DG surface mapping");
+  }
+  const auto signed_length = std::copysign(length, orientation);
+  std::ranges::transform(normal, normal.begin(), [=](double x) { return x / signed_length; });
+  return {normal, length};
+}
+
+}  // namespace
+
 Geometry::CellGeometry::Evaluation Geometry::CellGeometry::evaluate(
     const std::array<double, 3>& reference) const {
   if (std::ranges::any_of(std::span(reference).first(m_dimension),
@@ -676,33 +720,11 @@ Geometry::CellGeometry::FaceSample Geometry::CellGeometry::face_sample(
     throw std::invalid_argument("Invalid reference face");
   }
   const auto weights = detail::face_weights(vertices.size(), uv);
-  FacePoint point{};
-  for (std::size_t k = 0; k < vertices.size(); ++k) {
-    for (std::size_t i = 0; i < m_dimension; ++i) point[i] += weights[k] * vertices[k][i];
-  }
+  const auto point = face_reference_point(vertices, weights, m_dimension);
   const auto metrics = evaluate(point);
-  FacePoint area{1, 0, 0};
-  if (m_dimension == 2) {
-    area = {0.5 * (vertices[1][1] - vertices[0][1]), 0.5 * (vertices[0][0] - vertices[1][0]), 0};
-  } else if (m_dimension == 3) {
-    area = face_area_vector(vertices, uv[0], uv[1]);
-  }
-  const auto center = reference_center();
-  double orientation = 0;
-  FacePoint normal{};
-  // Nanson's formula, oriented in reference space to include reversed cells.
-  for (std::size_t j = 0; j < m_dimension; ++j) {
-    orientation += area[j] * (point[j] - center[j]);
-    for (std::size_t i = 0; i < m_dimension; ++i) {
-      normal[i] += metrics.inverse_jacobian[3 * j + i] * area[j];
-    }
-  }
-  const auto length = std::hypot(normal[0], normal[1], normal[2]);
-  if (!std::isfinite(length) || length == 0 || orientation == 0) {
-    throw std::invalid_argument("Invalid DG surface mapping");
-  }
-  const auto signed_length = std::copysign(length, orientation);
-  std::ranges::transform(normal, normal.begin(), [=](double x) { return x / signed_length; });
+  const auto area = reference_face_area(vertices, uv, m_dimension);
+  const auto [normal, length] =
+      map_face_normal(area, point, reference_center(), metrics, m_dimension);
   return {
       .point = metrics.point, .normal = normal, .measure = std::abs(metrics.determinant) * length};
 }
