@@ -25,6 +25,9 @@ jobs:
       image: ${{ inputs.image || format('ghcr.io/{0}/oiseau-baseline-builder:latest', vars.OISEAU_IMAGE_OWNER || github.repository_owner) }}
     steps:
       - uses: actions/checkout@v7
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
       - uses: actions/setup-node@v6
         with:
           node-version: "26"

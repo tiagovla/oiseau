@@ -21,7 +21,17 @@ add_custom_target(
     VERBATIM
 )
 
-add_dependencies(website docs)
+add_custom_target(
+    playground
+    COMMAND
+        emcmake ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_SOURCE_DIR}/playground -B
+        ${CMAKE_BINARY_DIR}/playground -G Ninja -DCMAKE_BUILD_TYPE=Release
+    COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}/playground
+    COMMENT "Building the dielectric playground"
+    VERBATIM
+)
+add_dependencies(website docs playground)
+
 if(TARGET coverage)
     add_dependencies(website coverage)
 endif()

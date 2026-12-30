@@ -1,11 +1,12 @@
 .DEFAULT_GOAL := build
-.PHONY: all build configure test clean release asan coverage benchmark website serve
+.PHONY: all build configure test clean release asan coverage benchmark website serve website-dev
 .PHONY: check precommit cppcheck tidy scan-build
 
 PRESET ?= dev
 JOBS ?= $(shell nproc)
 CTEST_COLOR ?= 1
 HTTP_PORT ?= 8080
+DEV_PORT ?= 4321
 OPEN_BROWSER ?= xdg-open
 export CMAKE_BUILD_PARALLEL_LEVEL := $(JOBS)
 
@@ -37,6 +38,16 @@ asan:
 
 coverage website:
 	@$(MAKE) build PRESET=$@ TARGET=$@
+
+website-dev: PRESET=website
+website-dev: export OISEAU_DOCS_DIR = $(abspath $(BUILD_DIR)/docs/xml)
+website-dev: export OISEAU_COVERAGE_DIR = $(abspath $(BUILD_DIR)/coverage)
+website-dev: configure
+	@cmake --build "$(BUILD_DIR)" --target playground
+	@if [ ! -s "$$OISEAU_DOCS_DIR/index.xml" ] || [ ! -s "$$OISEAU_COVERAGE_DIR/summary.json" ]; then \
+		cmake --build "$(BUILD_DIR)" --target docs coverage; \
+	fi
+	@npm run dev --prefix website -- --port "$(DEV_PORT)"
 
 serve: PRESET=website
 serve: website
