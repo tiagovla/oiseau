@@ -300,6 +300,10 @@ std::size_t validated_mesh_dimension(const mesh::Topology& topology,
   return dimension;
 }
 
+bool is_simplex(mesh::CellKind kind) {
+  return kind == mesh::CellKind::Triangle || kind == mesh::CellKind::Tetrahedron;
+}
+
 // Product of equispaced Lagrange factors. A simplex has one barycentric
 // coordinate per corner. Each tensor axis has its own pair of coordinates.
 struct PolynomialEvaluation {
@@ -310,8 +314,7 @@ struct PolynomialEvaluation {
       : m_nodes(nodes),
         dim(cell.dimension()),
         order(cell.order()),
-        simplex(cell.kind() == mesh::CellKind::Triangle ||
-                cell.kind() == mesh::CellKind::Tetrahedron),
+        simplex(is_simplex(cell.kind())),
         jacobian(xt::zeros<double>({dim, dim})) {
     for (std::size_t d = 0; d < dim; ++d) unit[d] = (1 + reference[d]) * 0.5;
   }
@@ -396,16 +399,15 @@ class MappingValidator {
  public:
   explicit MappingValidator(const Geometry::CellGeometry& cell)
       : m_cell(cell),
-        dim(cell.dimension()),
-        simplex(cell.kind() == mesh::CellKind::Triangle ||
-                cell.kind() == mesh::CellKind::Tetrahedron),
-        degree(simplex ? dim * (cell.order() - 1) : dim * cell.order() - 1),
-        n(degree + 1),
-        count(dim == 3   ? n * n * n
-              : dim == 2 ? n * n
-                         : n),
-        sign(std::copysign(1.0, cell.determinant())),
-        inverse(bernstein_inverse()) {}
+        m_dim(cell.dimension()),
+        m_simplex(is_simplex(cell.kind())),
+        m_degree(m_simplex ? m_dim * (cell.order() - 1) : m_dim * cell.order() - 1),
+        m_n(m_degree + 1),
+        m_count(m_dim == 3   ? m_n * m_n * m_n
+                : m_dim == 2 ? m_n * m_n
+                             : m_n),
+        m_sign(std::copysign(1.0, cell.determinant())),
+        m_inverse(bernstein_inverse()) {}
 
   void validate() const { check({}, {1, 1, 1}, 0); }
 
@@ -416,32 +418,32 @@ class MappingValidator {
   };
 
   Matrix bernstein_inverse() const {
-    Matrix basis = Matrix::from_shape({n, n});
-    for (std::size_t i = 0; i < n; ++i) {
-      const double t = static_cast<double>(i) / degree;
+    Matrix basis = Matrix::from_shape({m_n, m_n});
+    for (std::size_t i = 0; i < m_n; ++i) {
+      const double t = static_cast<double>(i) / m_degree;
       double binomial = 1.0;
-      for (std::size_t j = 0; j < n; ++j) {
-        basis(i, j) = binomial * std::pow(t, j) * std::pow(1 - t, degree - j);
-        binomial *= static_cast<double>(degree - j) / (j + 1);
+      for (std::size_t j = 0; j < m_n; ++j) {
+        basis(i, j) = binomial * std::pow(t, j) * std::pow(1 - t, m_degree - j);
+        binomial *= static_cast<double>(m_degree - j) / (j + 1);
       }
     }
     return xt::linalg::inv(basis);
   }
 
   Samples sample_determinant(const FacePoint& low, const FacePoint& high) const {
-    Samples samples{.coefficients = std::vector<double>(count)};
-    for (std::size_t i = 0; i < count; ++i) {
+    Samples samples{.coefficients = std::vector<double>(m_count)};
+    for (std::size_t i = 0; i < m_count; ++i) {
       auto index = i;
       double remaining = 1;
       FacePoint point{};
-      for (std::size_t d = 0; d < dim; ++d) {
-        const double t = std::lerp(low[d], high[d], static_cast<double>(index % n) / degree);
+      for (std::size_t d = 0; d < m_dim; ++d) {
+        const double t = std::lerp(low[d], high[d], static_cast<double>(index % m_n) / m_degree);
         point[d] = 2 * remaining * t - 1;
-        if (simplex) remaining *= 1 - t;
-        index /= n;
+        if (m_simplex) remaining *= 1 - t;
+        index /= m_n;
       }
       const auto metrics = m_cell.evaluate(point);
-      samples.coefficients[i] = sign * metrics.determinant;
+      samples.coefficients[i] = m_sign * metrics.determinant;
       if (samples.coefficients[i] <= 0) throw std::invalid_argument("Folded cell mapping");
       samples.scale = std::accumulate(
           metrics.jacobian.begin(), metrics.jacobian.end(), samples.scale,
@@ -451,14 +453,14 @@ class MappingValidator {
   }
 
   void convert_to_bernstein(std::vector<double>& coefficients) const {
-    std::vector<double> line(n);
-    for (std::size_t stride = 1; stride < count; stride *= n) {
-      for (std::size_t base = 0; base < count; ++base) {
-        if ((base / stride) % n != 0) continue;
-        for (std::size_t j = 0; j < n; ++j) line[j] = coefficients[base + j * stride];
-        for (std::size_t i = 0; i < n; ++i) {
+    std::vector<double> line(m_n);
+    for (std::size_t stride = 1; stride < m_count; stride *= m_n) {
+      for (std::size_t base = 0; base < m_count; ++base) {
+        if ((base / stride) % m_n != 0) continue;
+        for (std::size_t j = 0; j < m_n; ++j) line[j] = coefficients[base + j * stride];
+        for (std::size_t i = 0; i < m_n; ++i) {
           coefficients[base + i * stride] =
-              std::inner_product(line.begin(), line.end(), inverse.data() + i * n, 0.0);
+              std::inner_product(line.begin(), line.end(), m_inverse.data() + i * m_n, 0.0);
         }
       }
     }
@@ -468,12 +470,12 @@ class MappingValidator {
     auto samples = sample_determinant(low, high);
     convert_to_bernstein(samples.coefficients);
     if (std::ranges::min(samples.coefficients) >
-        100 * std::numeric_limits<double>::epsilon() * std::pow(samples.scale, dim)) {
+        100 * std::numeric_limits<double>::epsilon() * std::pow(samples.scale, m_dim)) {
       return;
     }
     // Conservatively reject cells whose sign remains unresolved after subdivision.
     if (depth == 12) throw std::invalid_argument("Cannot certify cell Jacobian sign");
-    const auto axis = depth % dim;
+    const auto axis = depth % m_dim;
     auto left_high = high, right_low = low;
     left_high[axis] = right_low[axis] = std::midpoint(low[axis], high[axis]);
     check(low, left_high, depth + 1);
@@ -481,13 +483,13 @@ class MappingValidator {
   }
 
   const Geometry::CellGeometry& m_cell;
-  std::size_t dim;
-  bool simplex;
-  std::size_t degree;
-  std::size_t n;
-  std::size_t count;
-  double sign;
-  Matrix inverse;
+  std::size_t m_dim;
+  bool m_simplex;
+  std::size_t m_degree;
+  std::size_t m_n;
+  std::size_t m_count;
+  double m_sign;
+  Matrix m_inverse;
 };
 
 void validate_mapping(const Geometry::CellGeometry& cell) { MappingValidator(cell).validate(); }
