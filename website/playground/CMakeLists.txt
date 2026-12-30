@@ -17,7 +17,6 @@ add_subdirectory(../.. oiseau EXCLUDE_FROM_ALL)
 
 add_executable(dielectric dielectric.cpp)
 target_link_libraries(dielectric PRIVATE oiseau::oiseau)
-target_include_directories(dielectric PRIVATE ../../demo/wave_propagation)
 target_link_options(
     dielectric
     PRIVATE --bind -sMODULARIZE -sALLOW_MEMORY_GROWTH

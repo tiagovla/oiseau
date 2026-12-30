@@ -5,17 +5,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <emscripten/bind.h>
+#include <emscripten/val.h>
 
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 #include <xtensor/views/xview.hpp>
 
-#include "mesh.hpp"
 #include "oiseau.hpp"
 
 namespace {
 using emscripten::val;
 using namespace oiseau::dg;
+
+oiseau::mesh::Mesh interface_mesh(std::size_t cells_per_medium) {
+  using namespace oiseau::mesh;
+  const auto count = 2 * cells_per_medium;
+  std::vector<double> vertices(count + 1);
+  std::vector<std::vector<std::size_t>> cells(count);
+  std::vector<std::size_t> glass;
+  for (std::size_t i = 0; i < count; ++i) {
+    vertices[i] = static_cast<double>(i) / cells_per_medium;
+    cells[i] = {i, i + 1};
+    if (i >= cells_per_medium) glass.push_back(i);
+  }
+  vertices.back() = 2.0;
+  const auto interval = get_cell_type(CellKind::Interval);
+  Mesh mesh{Topology(std::move(cells), std::vector<CellType>(count, interval)),
+            oiseau::mesh::Geometry(std::move(vertices), 1)};
+  mesh.add_region("glass", std::move(glass));
+  return mesh;
+}
 
 val field_values(const solver::State& state, std::size_t component) {
   const auto values = xt::view(state.groups.front(), xt::all(), xt::all(), component);
@@ -27,7 +49,7 @@ val simulate(double epsilon_real, double epsilon_imag) {
     throw std::invalid_argument("Glass permittivity outside the playground range");
   }
 
-  const auto mesh = wave_propagation::interface_mesh(32);
+  const auto mesh = interface_mesh(32);
   const Space space(mesh, 3);
   const Field ey{"Ey"}, hz{"Hz"};
   const Parameter epsilon{"epsilon"};
@@ -41,7 +63,9 @@ val simulate(double epsilon_real, double epsilon_imag) {
   // Match the imaginary permittivity at the inverse pulse width, ω = 10.
   const double conductivity = 10.0 * epsilon_imag;
   if (conductivity > 0) {
-    problem.add(glass, ADE{.couplings = {{ey, -conductivity * ey}}});
+    problem.add(glass, ADE{.fields = {},
+                           .equations = {},
+                           .couplings = {{.target = ey, .contribution = -conductivity * ey}}});
   }
 
   using Solver = solver::LinearDG1D;
