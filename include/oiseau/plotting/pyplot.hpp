@@ -23,13 +23,18 @@ using namespace py::literals;
 
 namespace nanobind::detail {
 
+/// Convert an xtensor expression to a NumPy array.
 template <typename E>
   requires xt::is_xexpression<E>::value
 struct type_caster<E> {
+  /// Scalar type of the expression.
   using value_type = typename E::value_type;
+  /// Owning array for the evaluated expression.
   using array_type = xt::xarray<value_type>;
 
+  /// Expose the array as a NumPy ndarray.
   NB_TYPE_CASTER(array_type, const_name("numpy.ndarray"));
+  /// Evaluate the expression for Python.
   static handle from_cpp(const E& expr, rv_policy, cleanup_list*) {
     auto data = std::make_unique<array_type>(expr);
     py::capsule owner(data.get(),
@@ -46,6 +51,7 @@ struct type_caster<E> {
 
 namespace plt {
 
+/// Manage the Python interpreter for plotting.
 class ScopedInterpreter {
  public:
   NB_INLINE ScopedInterpreter() {
@@ -56,6 +62,7 @@ class ScopedInterpreter {
 
   ScopedInterpreter(const ScopedInterpreter&) = delete;
   ScopedInterpreter& operator=(const ScopedInterpreter&) = delete;
+  /// Transfer responsibility for interpreter shutdown.
   ScopedInterpreter(ScopedInterpreter&& other) noexcept
       : m_active(std::exchange(other.m_active, false)) {}
 
@@ -93,37 +100,60 @@ inline auto plt() { return py::module_::import_("matplotlib.pyplot"); }
 
 // --- Classes using the simplified macros ---
 
+/// Matplotlib axes for a single subplot.
 class NB_EXPORT AxesSubPlot {
  public:
+  /// Wrap an existing Python axes object.
   explicit AxesSubPlot(py::object axes) : m_obj(std::move(axes)) {}
 
+  /// Plot a set of points.
   DEFINE_PY_CLASS_METHOD_AUTO(scatter)
+  /// Draw triangular mesh edges.
   DEFINE_PY_CLASS_METHOD_AUTO(triplot)
+  /// Color a triangular mesh by scalar values.
   DEFINE_PY_CLASS_METHOD_AUTO(tripcolor)
+  /// Plot lines or markers.
   DEFINE_PY_CLASS_METHOD_AUTO(plot)
+  /// Draw a vector field with arrows.
   DEFINE_PY_CLASS_METHOD_AUTO(quiver)
+  /// Place text at a data position.
   DEFINE_PY_CLASS_METHOD_AUTO(text)
+  /// Label the x-axis.
   DEFINE_PY_CLASS_METHOD_AUTO(set_xlabel)
+  /// Label the y-axis.
   DEFINE_PY_CLASS_METHOD_AUTO(set_ylabel)
+  /// Label the z-axis.
   DEFINE_PY_CLASS_METHOD_AUTO(set_zlabel)
+  /// Set the subplot title.
   DEFINE_PY_CLASS_METHOD_AUTO(set_title)
+  /// Set the ratio of axis scales.
   DEFINE_PY_CLASS_METHOD_AUTO(set_aspect)
+  /// Configure grid lines.
   DEFINE_PY_CLASS_METHOD_AUTO(grid)
+  /// Display a legend.
   DEFINE_PY_CLASS_METHOD_AUTO(legend)
+  /// Set the x-axis limits.
   DEFINE_PY_CLASS_METHOD_AUTO(set_xlim)
+  /// Set the y-axis limits.
   DEFINE_PY_CLASS_METHOD_AUTO(set_ylim)
+  /// Set the z-axis limits.
   DEFINE_PY_CLASS_METHOD_AUTO(set_zlim)
 
  private:
   py::object m_obj;
 };
 
+/// A Matplotlib figure containing one or more subplots.
 class NB_EXPORT Figure {
  public:
+  /// Wrap an existing Python figure.
   explicit Figure(py::object fig) : m_obj(std::move(fig)) {}
 
+  /// Add a subplot and return its axes.
   DEFINE_PY_CLASS_METHOD_WRAPPED(AxesSubPlot, add_subplot)
+  /// Write the figure to a file.
   DEFINE_PY_CLASS_METHOD_AUTO(savefig)
+  /// Display the figure.
   DEFINE_PY_CLASS_METHOD_AUTO(show)
 
  private:

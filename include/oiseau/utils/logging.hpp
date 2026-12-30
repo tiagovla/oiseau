@@ -70,10 +70,13 @@ void init(int argc, char** argv);
 
 }  // namespace oiseau::logging
 
+/// Stream xtensor arrays through the standard formatting API.
 template <typename T>
 struct std::formatter<xt::xarray<T>> {
+  /// Accept the default format.
   static constexpr auto parse(std::format_parse_context& ctx) { return ctx.begin(); }
 
+  /// Write the array to the format context.
   template <typename Context>
   static auto format(xt::xarray<T> const& arr, Context& ctx) {
     std::stringstream ss;
