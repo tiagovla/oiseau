@@ -7,6 +7,7 @@
 #include "oiseau/mesh/mesh.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <limits>
 #include <span>
@@ -22,6 +23,26 @@
 using namespace oiseau::mesh;
 
 namespace {
+
+std::vector<std::size_t> lattice_corners(std::span<const std::size_t> nodes, CellType type,
+                                         std::size_t order) {
+  const auto dim = type->dimension();
+  const auto kind = type->kind();
+  const auto n = order + 1;
+  std::vector<std::size_t> corners{nodes[0], nodes[order]};
+  if (kind == CellKind::Triangle || kind == CellKind::Tetrahedron) {
+    corners.push_back(nodes[n * (n + 1) / 2 - 1]);
+    if (dim == 3) corners.push_back(nodes.back());
+  } else if (dim >= 2) {
+    corners.insert(corners.end(), {nodes[n * n - 1], nodes[n * order]});
+    if (dim == 3) {
+      const auto top = n * n * order;
+      corners.insert(corners.end(),
+                     {nodes[top], nodes[top + order], nodes.back(), nodes[top + n * order]});
+    }
+  }
+  return corners;
+}
 
 unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_type,
                               std::span<const std::size_t> corners) {
@@ -54,19 +75,7 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
     throw std::invalid_argument("Invalid geometry node count");
   }
 
-  const auto n = order + 1;
-  std::vector<std::size_t> expected{nodes[0], nodes[order]};
-  if (simplex) {
-    expected.push_back(nodes[n * (n + 1) / 2 - 1]);
-    if (dim == 3) expected.push_back(nodes.back());
-  } else if (dim >= 2) {
-    expected.insert(expected.end(), {nodes[n * n - 1], nodes[n * order]});
-    if (dim == 3) {
-      const auto top = n * n * order;
-      expected.insert(expected.end(),
-                      {nodes[top], nodes[top + order], nodes.back(), nodes[top + n * order]});
-    }
-  }
+  const auto expected = lattice_corners(nodes, cell_type, order);
   if (!std::ranges::equal(expected, corners)) {
     throw std::invalid_argument("Geometry nodes disagree with topology corners");
   }
@@ -78,6 +87,39 @@ unsigned infer_geometry_order(std::span<const std::size_t> nodes, CellType cell_
 Mesh::Mesh(Topology topology, Geometry geometry)
     : m_topology(std::move(topology)), m_geometry(std::move(geometry)) {
   for (std::size_t i = 0; i < m_geometry.cell_nodes().size(); ++i) (void)geometry_order(i);
+}
+
+Mesh::Mesh(std::initializer_list<CellInput> cells,
+           const std::vector<std::array<double, 2>>& points) {
+  std::vector<double> coordinates;
+  coordinates.reserve(points.size() * 2);
+  for (const auto& point : points)
+    coordinates.insert(coordinates.end(), point.begin(), point.end());
+
+  std::vector<std::vector<std::size_t>> connectivity;
+  std::vector<std::vector<std::size_t>> geometry_nodes;
+  std::vector<CellType> cell_types;
+  connectivity.reserve(cells.size());
+  cell_types.reserve(cells.size());
+
+  for (const auto& cell : cells) {
+    const auto type = get_cell_type(cell.m_kind);
+    const auto& nodes = cell.m_nodes;
+    if (nodes.empty()) throw std::invalid_argument("Empty cell connectivity");
+    if (std::ranges::any_of(nodes, [&](auto id) { return id >= points.size(); })) {
+      throw std::out_of_range("Invalid geometry node index");
+    }
+    cell_types.push_back(type);
+    connectivity.push_back(lattice_corners(nodes, type, cell.m_order));
+    if (cell.m_order == 1) continue;
+
+    // Allocate aligned rows only when the mesh includes higher-order cells.
+    if (geometry_nodes.empty()) geometry_nodes.resize(cells.size());
+    geometry_nodes[connectivity.size() - 1] = nodes;
+  }
+
+  *this = Mesh(Topology(std::move(connectivity), std::move(cell_types)),
+               Geometry(std::move(coordinates), 2, std::move(geometry_nodes)));
 }
 
 Topology& Mesh::topology() { return m_topology; }
