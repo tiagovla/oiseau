@@ -23,13 +23,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-  wasm:
-    needs: prepare
-    uses: ./.github/workflows/wasm.yml
-    with:
-      image: ${{ needs.prepare.outputs.image }}
-    permissions:
-      contents: read
   website:
     if: github.event_name == 'push'
     needs: prepare

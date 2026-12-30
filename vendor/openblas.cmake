@@ -5,8 +5,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 block()
-    if(OISEAU_EMSCRIPTEN_BUILD)
-        include("${CMAKE_CURRENT_LIST_DIR}/../wasm/vendor/openblas.cmake")
+    if(EMSCRIPTEN)
+        include(emscripten_openblas.cmake)
     endif()
 
     if(OISEAU_OPENBLAS_ROOT)

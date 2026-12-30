@@ -29,23 +29,6 @@ endif()
 # Build Options
 # ------------------------------------------------------------------------------
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-    set(OISEAU_EMSCRIPTEN_BUILD ON)
-else()
-    set(OISEAU_EMSCRIPTEN_BUILD OFF)
-endif()
-option(
-    OISEAU_WASM_BUILD
-    "Build the WebAssembly bindings"
-    "${OISEAU_EMSCRIPTEN_BUILD}"
-)
-if(OISEAU_WASM_BUILD AND NOT OISEAU_EMSCRIPTEN_BUILD)
-    message(
-        FATAL_ERROR
-        "OISEAU_WASM_BUILD requires CMAKE_SYSTEM_NAME=Emscripten"
-    )
-endif()
-
 option(
     OISEAU_SANITIZERS
     "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
@@ -55,7 +38,6 @@ option(OISEAU_USE_SYSTEM_DEPS "Prefer compatible installed dependencies" OFF)
 option(OISEAU_BUILD_PLOTTING "Build Python-backed C++ plotting support" ON)
 option(OISEAU_BUILD_DEMO "Build demo applications" ON)
 option(OISEAU_BUILD_TEST "Build native unit tests" ON)
-option(OISEAU_BUILD_WASM_TEST "Test the WebAssembly build" OFF)
 option(OISEAU_BUILD_DOCS "Build documentation" OFF)
 option(OISEAU_BUILD_BENCHMARK "Build benchmarks" OFF)
 option(OISEAU_BUILD_COVERAGE "Build with coverage" OFF)
