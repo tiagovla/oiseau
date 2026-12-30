@@ -302,62 +302,91 @@ std::size_t validated_mesh_dimension(const mesh::Topology& topology,
 
 // Product of equispaced Lagrange factors. A simplex has one barycentric
 // coordinate per corner. Each tensor axis has its own pair of coordinates.
+struct PolynomialEvaluation {
+  using Evaluation = Geometry::CellGeometry::Evaluation;
+
+  PolynomialEvaluation(const Geometry::CellGeometry& cell, std::span<const FacePoint> nodes,
+                       const FacePoint& reference)
+      : m_nodes(nodes),
+        dim(cell.dimension()),
+        order(cell.order()),
+        simplex(cell.kind() == mesh::CellKind::Triangle ||
+                cell.kind() == mesh::CellKind::Tetrahedron),
+        jacobian(xt::zeros<double>({dim, dim})) {
+    for (std::size_t d = 0; d < dim; ++d) unit[d] = (1 + reference[d]) * 0.5;
+  }
+
+  void add_node(const std::array<unsigned, 3>& index, std::size_t node) {
+    double weight = 1.0;
+    FacePoint gradient{};
+    // Differentiate each factor before multiplying, including at interpolation nodes.
+    const auto multiply = [&](double lambda, unsigned exponent, const FacePoint& direction) {
+      for (unsigned n = 0; n < exponent; ++n) {
+        const double factor = (order * lambda - n) / (n + 1);
+        for (std::size_t d = 0; d < dim; ++d) {
+          gradient[d] = gradient[d] * factor + weight * direction[d] * order / (n + 1);
+        }
+        weight *= factor;
+      }
+    };
+    for (std::size_t axis = 0; axis < dim; ++axis) {
+      // DG tensor nodes vary fastest in the last coordinate.
+      const auto d = simplex ? axis : dim - 1 - axis;
+      FacePoint direction{};
+      direction[d] = 0.5;
+      multiply(unit[d], index[axis], direction);
+      if (!simplex) {
+        direction[d] = -0.5;
+        multiply(1 - unit[d], order - index[axis], direction);
+      }
+    }
+    if (simplex) {
+      multiply(1 - unit[0] - unit[1] - unit[2], order - index[0] - index[1] - index[2],
+               {-0.5, -0.5, -0.5});
+    }
+    for (std::size_t d = 0; d < dim; ++d) {
+      const auto offset = m_nodes[node][d] - m_nodes.front()[d];
+      result.point[d] += weight * offset;
+      for (std::size_t a = 0; a < dim; ++a) jacobian(d, a) += gradient[a] * offset;
+    }
+  }
+
+  Evaluation finish() {
+    for (std::size_t d = 0; d < dim; ++d) result.point[d] += m_nodes.front()[d];
+    result.determinant = xt::linalg::det(jacobian);
+    if (is_degenerate(jacobian, result.determinant)) {
+      throw std::invalid_argument("Degenerate cell mapping");
+    }
+    result.jacobian = padded_matrix(jacobian, dim);
+    result.inverse_jacobian = padded_matrix(xt::linalg::inv(jacobian), dim);
+    return result;
+  }
+
+  std::span<const FacePoint> m_nodes;
+  std::size_t dim;
+  unsigned order;
+  bool simplex;
+  FacePoint unit{};
+  Evaluation result;
+  Matrix jacobian;
+};
+
 Geometry::CellGeometry::Evaluation evaluate_polynomial(const Geometry::CellGeometry& cell,
                                                        std::span<const FacePoint> nodes,
                                                        const FacePoint& reference) {
-  const auto dim = cell.dimension();
-  const auto g = cell.order();
-  const bool simplex =
-      cell.kind() == mesh::CellKind::Triangle || cell.kind() == mesh::CellKind::Tetrahedron;
-  Geometry::CellGeometry::Evaluation result;
-  Matrix jac = xt::zeros<double>({dim, dim});
-  FacePoint unit{};
-  for (std::size_t d = 0; d < dim; ++d) unit[d] = (1 + reference[d]) * 0.5;
+  PolynomialEvaluation evaluation(cell, nodes, reference);
+  const auto dim = evaluation.dim;
+  const auto order = evaluation.order;
+  const auto simplex = evaluation.simplex;
   std::size_t node = 0;
-  for (unsigned k = 0; k <= (dim == 3 ? g : 0); ++k) {
-    for (unsigned j = 0; j <= (dim < 2 ? 0 : simplex ? g - k : g); ++j) {
-      for (unsigned i = 0; i <= (simplex ? g - j - k : g); ++i, ++node) {
-        const std::array index{i, j, k};
-        double weight = 1.0;
-        FacePoint gradient{};
-        // Differentiate each factor before multiplying, including at interpolation nodes.
-        const auto multiply = [&](double lambda, unsigned exponent, const FacePoint& direction) {
-          for (unsigned n = 0; n < exponent; ++n) {
-            const double factor = (g * lambda - n) / (n + 1);
-            for (std::size_t d = 0; d < dim; ++d) {
-              gradient[d] = gradient[d] * factor + weight * direction[d] * g / (n + 1);
-            }
-            weight *= factor;
-          }
-        };
-        for (std::size_t axis = 0; axis < dim; ++axis) {
-          // DG tensor nodes vary fastest in the last coordinate.
-          const auto d = simplex ? axis : dim - 1 - axis;
-          FacePoint direction{};
-          direction[d] = 0.5;
-          multiply(unit[d], index[axis], direction);
-          if (!simplex) {
-            direction[d] = -0.5;
-            multiply(1 - unit[d], g - index[axis], direction);
-          }
-        }
-        if (simplex) multiply(1 - unit[0] - unit[1] - unit[2], g - i - j - k, {-0.5, -0.5, -0.5});
-        for (std::size_t d = 0; d < dim; ++d) {
-          const auto offset = nodes[node][d] - nodes.front()[d];
-          result.point[d] += weight * offset;
-          for (std::size_t a = 0; a < dim; ++a) jac(d, a) += gradient[a] * offset;
-        }
+  for (unsigned k = 0; k <= (dim == 3 ? order : 0); ++k) {
+    for (unsigned j = 0; j <= (dim < 2 ? 0 : simplex ? order - k : order); ++j) {
+      for (unsigned i = 0; i <= (simplex ? order - j - k : order); ++i, ++node) {
+        evaluation.add_node({i, j, k}, node);
       }
     }
   }
-  for (std::size_t d = 0; d < dim; ++d) result.point[d] += nodes.front()[d];
-  result.determinant = xt::linalg::det(jac);
-  if (is_degenerate(jac, result.determinant)) {
-    throw std::invalid_argument("Degenerate cell mapping");
-  }
-  result.jacobian = padded_matrix(jac, dim);
-  result.inverse_jacobian = padded_matrix(xt::linalg::inv(jac), dim);
-  return result;
+  return evaluation.finish();
 }
 
 // The determinant has degree d*g-1 per tensor axis, or total degree d*(g-1)
