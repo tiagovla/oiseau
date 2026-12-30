@@ -24,12 +24,13 @@
 
 namespace oiseau::dg::solver::detail {
 
+/// Borrowed field values for one cell.
 struct NodalValues {
-  const double* data;
-  std::size_t node_count;
+  const double* data;      ///< First field of the first node.
+  std::size_t node_count;  ///< Number of nodes in this cell.
 };
 
-// The space fixes the cell and node axes. The equation system fixes the field order.
+/// The space fixes the cell and node axes. The equation system fixes the field order.
 template <std::size_t Dimension, typename InitialCondition>
 class StateLayout {
  public:
@@ -38,7 +39,7 @@ class StateLayout {
               std::span<const AuxiliaryBlock> blocks)
       : m_space(space), m_equations(equations), m_blocks(blocks) {}
 
-  // Check that each group matches the space and stores every field at each node.
+  /// Check that each group matches the space and stores every field at each node.
   void validate(const State& state) const {
     const auto groups = m_space.element_groups();
     if (state.groups.size() != groups.size()) {
@@ -67,7 +68,7 @@ class StateLayout {
     }
   }
 
-  // Allocate a zero-filled [cell, node, field] array for each element group.
+  /// Allocate a zero-filled [cell, node, field] array for each element group.
   State zero_state() const {
     State state;
     const auto fields = m_equations.fields().size();
@@ -85,7 +86,7 @@ class StateLayout {
     return state;
   }
 
-  // Overwrite one field at every node while preserving the other fields.
+  /// Overwrite one field at every node while preserving the other fields.
   void set_initial_condition(State& state, const Field& field,
                              const InitialCondition& value) const {
     if (!value) throw std::invalid_argument("Initial condition callback cannot be empty");
@@ -122,14 +123,14 @@ class StateLayout {
     }
   }
 
-  // Initialize the requested field and leave all other fields zero.
+  /// Initialize the requested field and leave all other fields zero.
   State initial_state(const Field& field, const InitialCondition& value) const {
     auto state = zero_state();
     set_initial_condition(state, field, value);
     return state;
   }
 
-  // Locate the first field of the first node in this cell without copying the state.
+  /// Locate the first field of the first node in this cell without copying the state.
   static NodalValues nodal_values(const State& state, const Integration::CellRule& cell,
                                   std::size_t fields) {
     const auto& group = state.groups[cell.group_index];
@@ -138,6 +139,7 @@ class StateLayout {
             .node_count = node_count};
   }
 
+  /// Access a cell's writable residual entries.
   static std::span<double> cell_derivative(State& output, const Integration::CellRule& cell,
                                            std::size_t fields) {
     auto& group = output.groups[cell.group_index];

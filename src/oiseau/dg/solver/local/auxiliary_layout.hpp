@@ -23,24 +23,29 @@ namespace oiseau::dg::solver::detail {
 /// Slot zero denotes primary fields. Other slots follow model order, including
 /// stateless models, whose slots are never referenced by a numerical operation.
 struct LocalRows {
-  std::size_t group{};
+  std::size_t group{};  ///< Element group index.
+  /// Storage mapping for one local state slot.
   struct Slot {
-    std::size_t block{};
-    std::size_t width{};
-    std::vector<std::size_t> rows;
+    std::size_t block{};            ///< Index of the backing state block.
+    std::size_t width{};            ///< Number of fields per node.
+    std::vector<std::size_t> rows;  ///< Storage rows in partition order.
   };
-  std::vector<Slot> slots;
+  std::vector<Slot> slots;  ///< Primary slot followed by model slots.
 };
 
 /// Partition cells and assign storage independently of the local equations.
 class AuxiliaryLayout {
  public:
+  /// Ordered list of row or assignment indices.
   using Indices = std::vector<std::size_t>;
+  /// Determine active models and allocate their block descriptors.
   AuxiliaryLayout(const Problem& problem, const Integration& integration);
+  /// Group cell rows by active model assignments.
   std::map<Indices, Indices> partition(const Space::ElementGroup& group) const;
+  /// Map partition rows to primary and auxiliary storage.
   LocalRows bind(std::size_t group, Indices rows, std::span<const std::size_t> ids) const;
 
-  std::vector<AuxiliaryBlock> blocks;
+  std::vector<AuxiliaryBlock> blocks;  ///< Storage descriptors for active auxiliary fields.
 
  private:
   const Problem& m_problem;

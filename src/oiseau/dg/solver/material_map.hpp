@@ -22,6 +22,7 @@ namespace oiseau::dg::solver::detail {
 /// Resolve region membership and symbolic time factors once, before assembly.
 class MaterialMap {
  public:
+  /// Resolve regional assignments and cache inverse coefficients.
   MaterialMap(const Problem& problem, const Integration& integration) {
     const auto parameters = problem.equations().time_parameters();
     const bool symbolic =
@@ -60,11 +61,13 @@ class MaterialMap {
     }
   }
 
+  /// Return the material assigned to a mesh cell.
   const Material& at(std::size_t cell) const {
     static const Material empty{};
     return m_indices.empty() ? empty : m_materials[m_indices[cell]];
   }
 
+  /// Return reciprocal time coefficients in field order.
   std::span<const double> inverse(std::size_t cell) const {
     if (m_inverse.empty()) return {};
     return m_inverse[m_indices[cell]];
