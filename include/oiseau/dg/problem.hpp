@@ -47,9 +47,10 @@ class Problem {
   /// The outward normal has one component per mesh dimension.
   using BoundaryState =
       std::function<void(std::span<const double>, std::span<const double>, std::span<double>)>;
+  /// Material override for a mesh region.
   struct Assignment {
-    mesh::Region region;
-    Material material;
+    mesh::Region region;  ///< Cells receiving the override.
+    Material material;    ///< Material used on those cells.
   };
 
   /** @brief One independent instance of a local model on a set of mesh cells. */
@@ -58,19 +59,23 @@ class Problem {
     ADE model;            ///< Fields, local dynamics and feedback for this instance.
   };
 
+  /// Incident wave and its total-field region.
   struct TFSFAssignment {
-    mesh::Region region;
-    IncidentField incident;
+    mesh::Region region;     ///< Cells storing the total field.
+    IncidentField incident;  ///< Background wave at the interface.
   };
 
+  /// Start a problem with the given equations.
   explicit Problem(EquationSystem equations) : m_equations(std::move(equations)) {}
 
   /// Fallback for cells outside all explicit assignments.
   void material(Material value) { m_default = std::move(value); }
+  /// Assign a material to selected cell indices.
   void material(std::vector<std::size_t> cells, Material value) {
     m_assignments.push_back(
         {.region = mesh::Region(0, "", std::move(cells)), .material = std::move(value)});
   }
+  /// Assign a material throughout a region.
   void material(const mesh::Region& region, Material value) {
     m_assignments.push_back({.region = region, .material = std::move(value)});
   }
@@ -95,13 +100,19 @@ class Problem {
     m_tfsf.emplace(region, std::move(source.incident));
   }
 
+  /// Return the optional total-field configuration.
   const std::optional<TFSFAssignment>& tfsf() const { return m_tfsf; }
 
+  /// Set the exterior trace callback.
   void boundary_state(BoundaryState boundary) { m_boundary = std::move(boundary); }
 
+  /// Return the governing equations.
   const EquationSystem& equations() const { return m_equations; }
+  /// Return the fallback material, if set.
   const std::optional<Material>& default_material() const { return m_default; }
+  /// Return the regional material overrides.
   std::span<const Assignment> assignments() const { return m_assignments; }
+  /// Return the exterior trace callback.
   const BoundaryState& boundary_state() const { return m_boundary; }
 
   /** @brief Return a readable summary of equations, material regions, and local models. */

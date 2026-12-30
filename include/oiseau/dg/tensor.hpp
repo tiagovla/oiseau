@@ -23,6 +23,7 @@ class Tensor {
   using Matrix = std::array<std::array<double, D>, D>;
 
  public:
+  /// Construct a square tensor from rows.
   Tensor(std::initializer_list<std::initializer_list<double>> rows) {
     if (rows.size() != D) throw std::invalid_argument("Invalid tensor row count");
     std::size_t i = 0;
@@ -33,10 +34,13 @@ class Tensor {
     validate();
   }
 
+  /// Return the identity tensor.
   static Tensor identity() { return Tensor(); }
 
+  /// Access a row with bounds checking.
   const auto& operator[](std::size_t i) const { return m_values.at(i); }
 
+  /// Write the tensor to a stream.
   friend std::ostream& operator<<(std::ostream& out, const Tensor& tensor) {
     out << '[';
     for (std::size_t i = 0; i < D; ++i) {
