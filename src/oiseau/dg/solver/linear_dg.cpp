@@ -39,14 +39,19 @@ using detail::FaceScratch;
 using detail::NodalValues;
 using detail::PackedCell;
 
+/// Reusable storage for residual assembly.
 template <std::size_t Dimension>
 struct LinearDG<Dimension>::Workspace::Data {
+  /// Operators for the solver dimension.
   using GroupOperators = detail::GroupOperators<Dimension>;
+  /// Dense buffer for grouped fluxes.
   using Matrix = typename GroupOperators::Matrix;
 
+  /// Bind the group operators and set the buffer reuse policy.
   Data(std::span<const GroupOperators> groups, std::size_t fields, bool retain)
       : scratch(fields), groups(groups), buffers(groups.size()), retain(retain) {}
 
+  /// Allocate the group buffer on demand and view one cell.
   PackedCell packed_cell(const Integration::CellRule& cell, std::size_t count) {
     const auto& group = groups[cell.group_index];
     const auto fields = scratch.interior_trace.size();
@@ -59,39 +64,46 @@ struct LinearDG<Dimension>::Workspace::Data {
     return group.packed_cell(*buffer, cell.group_cell_index, fields);
   }
 
+  /// Apply group operators and release temporary storage if requested.
   void apply_group(std::size_t index, xt::xarray<double>& derivative) {
     auto& buffer = buffers[index];
     groups[index].apply(*buffer, derivative, result);
     if (!retain) buffer.reset();
   }
 
-  Matrix result;  // Groups finish sequentially and share one BLAS output buffer.
-  FaceScratch scratch;
-  std::span<const GroupOperators> groups;
-  std::vector<std::optional<Matrix>> buffers;
-  bool retain;
+  /// Shared matrix product output.
+  Matrix result;        // Groups finish sequentially and share one BLAS output buffer.
+  FaceScratch scratch;  ///< Temporary traces and fluxes for one sample.
+  std::span<const GroupOperators> groups;      ///< Operators borrowed from the solver.
+  std::vector<std::optional<Matrix>> buffers;  ///< Lazily allocated flux buffer for each group.
+  bool retain;                                 ///< Keep buffers between residual evaluations.
 };
 
+/// Compiled data and assembly routines for one solver.
 template <std::size_t Dimension>
 struct LinearDG<Dimension>::Impl {
+  /// Shared operators for each element group.
   using GroupOperators = detail::GroupOperators<Dimension>;
+  /// Flux evaluator bound to the solver policies.
   using LinearFlux = detail::LinearFlux<Dimension, Policies>;
+  /// State indexing and initial condition sampling.
   using StateLayout = detail::StateLayout<Dimension, InitialCondition>;
 
-  std::unique_ptr<Space> owned_space;
-  const Space* space = nullptr;
-  Integration integration;
-  EquationSystem equations;
-  detail::MaterialMap materials;
-  detail::LocalOperators local;
-  StateLayout layout;
-  Policies policies;
+  std::unique_ptr<Space> owned_space;  ///< Space built by the mesh constructor, if any.
+  const Space* space = nullptr;        ///< Active space, either owned or borrowed.
+  Integration integration;             ///< Volume and face integration rules.
+  EquationSystem equations;            ///< Governing linear equations.
+  detail::MaterialMap materials;       ///< Material lookup by mesh cell.
+  detail::LocalOperators local;        ///< Cell-local source and auxiliary operators.
+  StateLayout layout;                  ///< Primary and auxiliary storage layout.
+  Policies policies;                   ///< Numerical flux and boundary callbacks.
 
-  LinearFlux linear_flux;
-  std::optional<detail::IncidentSource> incident;
+  LinearFlux linear_flux;                          ///< Compiled volume and face fluxes.
+  std::optional<detail::IncidentSource> incident;  ///< Optional incident wave correction.
+  /// Differentiation and lifting operators by group.
   std::vector<GroupOperators> group_operators;
 
-  // Build the mesh integration rules and cache the flux operators shared by all time steps.
+  /// Build the mesh integration rules and cache the flux operators shared by all time steps.
   Impl(std::unique_ptr<Space> owned, const Space* input_space, const Problem& problem,
        Policies input_policies)
       : owned_space(std::move(owned)),
@@ -120,6 +132,7 @@ struct LinearDG<Dimension>::Impl {
   }
 
   // Check both borrowed and owned spaces before building connectivity.
+  /// Require the space dimension to match the solver.
   static const Space& check_space_dimension(const Space& space) {
     if (space.mesh().topology().dimension() != static_cast<int>(Dimension)) {
       throw std::invalid_argument("LinearDG mesh dimension must match the solver dimension");
@@ -127,7 +140,7 @@ struct LinearDG<Dimension>::Impl {
     return space;
   }
 
-  // Pack one row per cell and equation, with one block of trial nodes per reference axis.
+  /// Pack one row per cell and equation, with one block of trial nodes per reference axis.
   void pack_volume_flux(const Integration::CellRule& cell, NodalValues values, std::size_t fields,
                         const PackedCell& packed) const {
     // The affine inverse Jacobian is constant, so transform the flux before differentiating.
@@ -143,6 +156,7 @@ struct LinearDG<Dimension>::Impl {
   }
 
   // Mapped cells already include inverse physical mass in their differentiation matrices.
+  /// Accumulate the volume contribution for a variable Jacobian.
   void add_mapped_volume(const Integration::MappedVolume& volume, NodalValues values,
                          std::size_t fields, std::span<double> derivative) const {
     for (std::size_t trial = 0; trial < values.node_count; ++trial) {
@@ -160,12 +174,13 @@ struct LinearDG<Dimension>::Impl {
   }
 
   // A collocated sample already has all fields contiguous in the input state.
+  /// View all field values at one node.
   static std::span<const double> nodal_trace(NodalValues values, std::size_t volume_node,
                                              std::size_t fields) {
     return {values.data + volume_node * fields, fields};
   }
 
-  // Evaluate all fields at a face sample using the volume basis functions.
+  /// Evaluate all fields at a face sample using the volume basis functions.
   static std::span<const double> interpolate_trace(std::vector<double>& trace,
                                                    const Integration::Matrix& trace_basis,
                                                    std::size_t sample, NodalValues values) {
@@ -180,6 +195,7 @@ struct LinearDG<Dimension>::Impl {
     return trace;
   }
 
+  /// Read the neighbor trace or evaluate the boundary callback.
   std::span<const double> sample_exterior_trace(const Integration::FaceRule& face,
                                                 const Integration::NodalFaceRule* nodal,
                                                 NodalValues neighbor, std::size_t sample,
@@ -197,11 +213,13 @@ struct LinearDG<Dimension>::Impl {
     return trace;
   }
 
+  /// Paired traces at one face sample.
   struct FaceTraces {
-    std::span<const double> interior;
-    std::span<const double> exterior;
+    std::span<const double> interior;  ///< Trace on the local side.
+    std::span<const double> exterior;  ///< Trace across the face.
   };
 
+  /// Evaluate both traces at the same physical point.
   FaceTraces sample_traces(const FaceSampling& sampling, std::size_t sample, const Normal& normal,
                            NodalValues cell, NodalValues neighbor, FaceScratch& scratch) const {
     const auto* nodal = sampling.interior_nodal;
@@ -214,6 +232,7 @@ struct LinearDG<Dimension>::Impl {
     return {interior, exterior};
   }
 
+  /// Correct the exterior trace at an incident interface.
   void apply_incident_field(const detail::IncidentSource::Patch& patch, std::size_t sample,
                             double time, FaceTraces& traces, FaceScratch& scratch) const {
     // A nodal gather aliases the neighbor's state. Quadrature already uses scratch.
@@ -225,7 +244,7 @@ struct LinearDG<Dimension>::Impl {
     incident->correct(patch, sample, time, scratch.exterior_trace, scratch.exterior_normal_flux);
   }
 
-  // Pack nodal corrections for the group lift and apply quadrature corrections directly.
+  /// Pack nodal corrections for the group lift and apply quadrature corrections directly.
   static void accumulate_face_correction(const FaceSampling& sampling, std::size_t sample,
                                          std::span<const double> correction,
                                          double nodal_lift_scale, const PackedCell& packed,
@@ -242,6 +261,7 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  /// Accumulate the contribution of one face patch.
   void add_face_derivative(double time, const Integration::FaceRule& face,
                            std::span<const typename LinearFlux::FaceFluxOperators> fluxes,
                            NodalValues cell, NodalValues neighbor, std::span<double> derivative,
@@ -262,6 +282,7 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
+  /// Process all face patches of one cell.
   void assemble_faces(double time, std::size_t cell_index, const Integration::CellRule& cell,
                       const State& state, NodalValues values, std::span<double> derivative,
                       const PackedCell& packed, FaceScratch& scratch) const {
@@ -279,8 +300,8 @@ struct LinearDG<Dimension>::Impl {
     }
   }
 
-  // Assemble the time derivative without advancing time. Keep callbacks in mesh order.
-  // Only interleaved groups need simultaneous buffers for a single evaluation.
+  /// Assemble the time derivative without advancing time. Keep callbacks in mesh order.
+  /// Only interleaved groups need simultaneous buffers for a single evaluation.
   void assemble(double time, const State& state, State& output,
                 typename Workspace::Data& workspace) const {
     // GroupOperators applies the symbolic time factors to the complete primary residual.

@@ -22,27 +22,32 @@
 
 namespace oiseau::dg::solver::detail {
 
-// View of one cell's equation rows in the group's BLAS input matrix.
+/// View of one cell's equation rows in the group's BLAS input matrix.
 struct PackedCell {
-  double* data;
-  std::size_t stride;
+  double* data;        ///< First entry for this cell.
+  std::size_t stride;  ///< Distance between consecutive equations in doubles.
+  /// Volume nodes per cell.
   std::size_t node_count;
 
+  /// Access a flux component at a volume node.
   double& volume(std::size_t equation, std::size_t axis, std::size_t node) const {
     return data[equation * stride + axis * node_count + node];
   }
 
+  /// Access a face correction by packed column.
   double& face(std::size_t equation, std::size_t column) const {
     return data[equation * stride + column];
   }
 };
 
+/// Differentiation and lifting operators shared by an element group.
 template <std::size_t Dimension>
 class GroupOperators {
  public:
+  /// Dense storage for grouped operators and fluxes.
   using Matrix = xt::xtensor<double, 2>;
 
-  // Stack the transposed differentiation matrices and nodal lifts shared by each group.
+  /// Stack the transposed differentiation matrices and nodal lifts shared by each group.
   GroupOperators(const Space::ElementGroup& group, const Integration& integration,
                  bool collocate_faces, const MaterialMap& materials)
       : m_cells(group.cell_indices), m_materials(materials) {
@@ -68,16 +73,19 @@ class GroupOperators {
     }
   }
 
+  /// Number of packed entries per equation.
   std::size_t stride() const { return m_matrix.shape()[0]; }
 
+  /// View one cell in the supplied flux buffer.
   PackedCell packed_cell(Matrix& buffer, std::size_t cell, std::size_t fields) const {
     return {buffer.data() + cell * fields * stride(), stride(), m_matrix.shape()[1]};
   }
 
+  /// Packed columns for the nodal samples of a face.
   std::span<const std::size_t> face_columns(std::size_t face) const { return m_face_columns[face]; }
 
-  // Differentiate each reference flux component along its axis and sum at the test node.
-  // Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
+  /// Differentiate each reference flux component along its axis and sum at the test node.
+  /// Strong form: du/dt = -div(F) - lift(F* - dot(F_interior, n)).
   void apply(const Matrix& packed, xt::xarray<double>& derivative, Matrix& result) const {
     const auto nodes = derivative.shape()[1];
     const auto fields = derivative.shape()[2];
@@ -99,6 +107,7 @@ class GroupOperators {
     }
   }
 
+  /// Lift one quadrature sample into the cell residual.
   static void apply_quadrature_lift(const Integration::FaceRule& face, std::size_t sample,
                                     std::span<const double> correction, std::size_t node_count,
                                     std::span<double> derivative) {
