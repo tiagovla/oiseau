@@ -14,8 +14,10 @@ namespace oiseau::time {
 /// Prints a bounded number of updates on one terminal line.
 class ProgressBar {
  public:
+  /// Track a fixed number of steps, with null output disabling display.
   ProgressBar(std::ostream* output, std::size_t total) : m_output(output), m_total(total) {}
 
+  /// Redraw the bar for the completed step count.
   void update(std::size_t completed) {
     if (m_output == nullptr || m_total == 0) return;
 

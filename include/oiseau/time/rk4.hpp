@@ -43,6 +43,7 @@ void rk4_step(State& state, double time, double time_step, Rhs&& rhs, AddScaled&
 /// Classical fourth-order Runge-Kutta integrator.
 class RK4 {
  public:
+  /// Advance the state by one fourth-order Runge-Kutta step.
   template <typename System, AddScaledState State>
   static void step(System& system, State& state, double time, double time_step) {
     rk4_step(

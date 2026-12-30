@@ -19,6 +19,7 @@ namespace oiseau::time {
 /// Five-stage, fourth-order low-storage Runge-Kutta scheme
 class LSRK54 {
  public:
+  /// Advance the state by one low-storage Runge-Kutta step.
   template <typename System, ScaleAddInPlaceState State>
   static void step(System& system, State& state, double time, double time_step) {
     if (!std::isfinite(time)) {
