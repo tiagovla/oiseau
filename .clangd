@@ -5,3 +5,10 @@ CompileFlags:
 Diagnostics:
   UnusedIncludes: Strict
   MissingIncludes: Strict
+
+---
+If:
+  PathMatch: ^demo/.*$
+Diagnostics:
+  UnusedIncludes: None
+  MissingIncludes: None
