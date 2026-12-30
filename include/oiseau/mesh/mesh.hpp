@@ -16,22 +16,28 @@
 #include "oiseau/mesh/topology.hpp"
 
 namespace oiseau::mesh {
+/// Cell connectivity, physical coordinates and named regions.
 class Mesh {
  public:
   Mesh() = default;
   /** @brief Own the mesh data and check any higher-order node rows against the topology. */
   Mesh(Topology topology, Geometry geometry);
 
+  /// Access the mesh connectivity.
   Topology& topology();
+  /// View the mesh connectivity.
   const Topology& topology() const;
+  /// Access the mesh coordinates.
   Geometry& geometry();
+  /// View the mesh coordinates.
   const Geometry& geometry() const;
 
   /** @brief Infer and validate a cell's geometry interpolation order. */
   unsigned geometry_order(std::size_t cell_index) const;
 
-  // Merge top-dimensional cell indices into a named region, assigning a tag on first use.
+  /// Merge top-dimensional cell indices into a named region, assigning a tag on first use.
   void add_region(std::string name, std::vector<std::size_t> cells);
+  /// Look up a region by name.
   const Region& region(const std::string& name) const;
 
  private:
