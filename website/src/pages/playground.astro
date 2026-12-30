@@ -1,0 +1,64 @@
+---
+// Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+//
+// This file is part of oiseau (https://github.com/tiagovla/oiseau)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { sitePath } from '../site';
+import '../styles/playground.css';
+---
+
+<SiteLayout title="Playground · Oiseau">
+  <section id="playground" data-worker={sitePath('playground.js')}>
+    <h1>Playground</h1>
+    <p>Oiseau runs the simulation in your browser using WebAssembly.</p>
+
+    <div class="experiment">
+      <form>
+        <h2>1D dielectric interface</h2>
+        <p>
+          A pulse travels from vacuum into glass. Adjust the permittivity to see how much
+          reflects and how much passes through.
+        </p>
+        <fieldset>
+          <legend>Glass relative permittivity</legend>
+          <label for="epsilonReal">Real part (ε′)</label>
+          <output for="epsilonReal">4</output>
+          <input id="epsilonReal" name="epsilonReal" type="range" min="1" max="9" step="0.1" value="4" />
+
+          <label for="epsilonImag">Imaginary part (ε″)</label>
+          <output for="epsilonImag">0</output>
+          <input id="epsilonImag" name="epsilonImag" type="range" min="0" max="2" step="0.05" value="0" />
+        </fieldset>
+        <div class="actions">
+          <button type="submit">Run simulation</button>
+          <button type="button">Reset</button>
+        </div>
+      </form>
+
+      <figure>
+        <div class="legend">
+          <span>Electric field E<sub>y</sub></span>
+          <span>Magnetic field H<sub>z</sub></span>
+        </div>
+        <canvas aria-label="Electric and magnetic fields along the two materials"></canvas>
+        <div class="timeline">
+          <button type="button" disabled>Play</button>
+          <input type="range" aria-label="Simulation time" min="0" disabled />
+          <output></output>
+        </div>
+        <figcaption role="status">Loading Oiseau…</figcaption>
+      </figure>
+    </div>
+
+    <p>
+      The interface stays at x = 1. Increasing ε″ makes the glass absorb more energy.
+      The solver uses σ = 10 ε″ to match the selected loss at angular frequency ω = 10
+      in normalized units.
+    </p>
+  </section>
+</SiteLayout>
+
+<script src="../playground/viewer.js"></script>

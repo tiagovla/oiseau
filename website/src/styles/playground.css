@@ -1,0 +1,126 @@
+/*
+ * Copyright (C) 2026 Tiago V. L. Amorim (@tiagovla)
+ *
+ * This file is part of oiseau (https://github.com/tiagovla/oiseau)
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#playground {
+  width: min(90%, 1160px);
+  margin: 3rem auto;
+  color: var(--soft);
+  line-height: 1.6;
+
+  h1,
+  h2,
+  legend {
+    color: var(--ink);
+    font-weight: 650;
+  }
+  h1 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    letter-spacing: -0.04em;
+  }
+  h2 {
+    font-size: 1.3rem;
+    margin-bottom: 0.5rem;
+  }
+  .experiment {
+    display: grid;
+    grid-template-columns: 20rem minmax(0, 1fr);
+    gap: 1.25rem;
+    margin: 2rem 0 1rem;
+    font-size: 0.9rem;
+  }
+  form,
+  figure {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1.5rem;
+  }
+  fieldset {
+    margin: 1.25rem 0;
+  }
+  fieldset input {
+    margin-bottom: 0.6rem;
+  }
+  input {
+    display: block;
+    width: 100%;
+    accent-color: var(--teal);
+    cursor: pointer;
+  }
+  output {
+    float: right;
+    font-family: var(--mono);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .actions,
+  .legend,
+  .timeline {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  button {
+    border: 1px solid #425972;
+    padding: 0.5rem 1rem;
+    border-radius: 7px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  button[type='submit'] {
+    background: var(--teal);
+    color: var(--bg);
+  }
+  button:disabled {
+    opacity: 0.55;
+  }
+  .legend {
+    flex-wrap: wrap;
+    color: var(--teal);
+  }
+  .legend span::before {
+    content: '';
+    display: inline-block;
+    width: 1.5rem;
+    margin: 0 0.4rem 0.25rem 0;
+    border-top: 2px solid;
+  }
+  .legend span + span {
+    color: var(--orange);
+    &::before {
+      border-top-style: dashed;
+    }
+  }
+  canvas {
+    width: 100%;
+    height: clamp(260px, 30vw, 340px);
+    border-radius: 8px;
+    margin: 1rem 0;
+    background: var(--code);
+  }
+  .timeline button {
+    width: 5rem;
+    flex-shrink: 0;
+  }
+  .timeline input {
+    min-width: 0;
+  }
+  figcaption {
+    margin-top: 1rem;
+  }
+  @media (max-width: 850px) {
+    margin: 1.5rem auto;
+    .experiment {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    form,
+    figure {
+      padding: 1rem;
+    }
+  }
+}
