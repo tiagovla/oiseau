@@ -52,12 +52,13 @@ constexpr std::array CANONICAL_FACE_KINDS{mesh::CellKind::Point, mesh::CellKind:
                                           mesh::CellKind::Triangle, mesh::CellKind::Quadrilateral};
 constexpr std::array CANONICAL_FACE_MEASURES{1.0, 2.0, 2.0, 4.0};
 
+/// Reference data shared by cells of the same type and order.
 struct ReferenceOperators {
-  std::shared_ptr<nodal::RefElement> element;
-  std::shared_ptr<const Integration::ReferenceRule> volume;
-  Matrix inverse_vandermonde;
-  std::vector<Point> vertices;
-  std::vector<std::vector<int>> faces;
+  std::shared_ptr<nodal::RefElement> element;  ///< Interpolation basis on the reference cell.
+  std::shared_ptr<const Integration::ReferenceRule> volume;  ///< Reference volume quadrature.
+  Matrix inverse_vandermonde;           ///< Map nodal values to modal coefficients.
+  std::vector<Point> vertices;          ///< Reference vertex coordinates.
+  std::vector<std::vector<int>> faces;  ///< Local vertex indices for each face.
 };
 
 ReferenceOperators make_reference_operators(mesh::CellKind kind, unsigned order) {
@@ -324,6 +325,7 @@ std::vector<Point> ordered_corners(const ReferenceOperators& reference, std::siz
 
 namespace detail {
 
+/// Construct integration rules for whole faces and mortars.
 class FaceRuleBuilder {
   using ReferenceFaceRule = Integration::ReferenceFaceRule;
   using NodalFaceRule = Integration::NodalFaceRule;
@@ -331,6 +333,7 @@ class FaceRuleBuilder {
   using NodalKey = std::tuple<std::size_t, std::size_t, FacePermutation>;
 
  public:
+  /// Bind the element groups and geometric data.
   FaceRuleBuilder(std::span<const Space::ElementGroup> groups,
                   std::span<const ReferenceOperators> references, const Geometry& geometry)
       : m_groups(groups),
@@ -338,6 +341,7 @@ class FaceRuleBuilder {
         m_dimension(geometry.mesh().topology().dimension()),
         m_geometry(geometry) {}
 
+  /// Attach integration rules to the faces of one cell.
   void add_cell_faces(std::vector<Integration::CellRule>& cells, std::size_t cell_index,
                       std::span<const Connectivity::FaceConnection> face_connections,
                       const Geometry::CellGeometry& geometry) {

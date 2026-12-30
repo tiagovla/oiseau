@@ -61,6 +61,7 @@ class Space {
   Space(const mesh::Mesh& mesh, unsigned order);
   Space(const mesh::Mesh&&, unsigned) = delete;
   Space(const mesh::Mesh&&, const std::vector<unsigned>&) = delete;
+  /// Transfer the space and its element groups.
   Space(Space&&) = default;
   ~Space() = default;
   Space& operator=(const Space&) = delete;

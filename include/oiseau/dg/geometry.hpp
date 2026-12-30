@@ -61,9 +61,11 @@ class Geometry {
       double determinant = 0.0;
     };
 
+    /// Physical geometry at one face point.
     struct FaceSample {
-      std::array<double, 3> point, normal;
-      double measure;  ///< Surface Jacobian relative to the canonical patch.
+      std::array<double, 3> point;   ///< Physical sample position.
+      std::array<double, 3> normal;  ///< Outward unit normal.
+      double measure;                ///< Surface Jacobian relative to the canonical patch.
     };
 
     /// Evaluate a face or mortar specified by its corners in cell reference coordinates.
@@ -75,15 +77,19 @@ class Geometry {
 
     /** @brief Index of this cell in the source mesh. */
     std::size_t mesh_cell_index() const { return m_mesh_cell_index; }
+    /// Return the reference cell shape.
     mesh::CellKind kind() const { return m_kind; }
     /// Geometry interpolation order, independent of the solution space.
     unsigned order() const { return m_order; }
     /** @brief Topological dimension of this cell. */
     std::size_t dimension() const { return m_dimension; }
+    /// Return the reference-to-physical Jacobian at the cell center.
     const std::array<double, 9>& jacobian() const { return m_jacobian; }
+    /// Return the physical-to-reference Jacobian at the cell center.
     const std::array<double, 9>& inverse_jacobian() const { return m_inverse_jacobian; }
     /** @brief Signed Jacobian determinant, centered for non-affine mappings. */
     double determinant() const { return m_determinant; }
+    /// Whether the mapping has a constant Jacobian.
     bool is_affine() const { return m_is_affine; }
     /** @brief Face geometry in the cell type's local face order. */
     std::span<const FaceGeometry> faces() const { return m_faces; }

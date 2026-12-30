@@ -97,8 +97,10 @@ class Integration {
 
   /** @brief Cell-specific volume operators for a variable Jacobian. */
   struct MappedVolume {
-    Matrix mass, inverse_mass;
-    std::array<Matrix, 3> stiffness, derivative;
+    Matrix mass;                       ///< Physical mass matrix.
+    Matrix inverse_mass;               ///< Inverse physical mass matrix.
+    std::array<Matrix, 3> stiffness;   ///< Stiffness matrices by physical axis.
+    std::array<Matrix, 3> derivative;  ///< Differentiation matrices by physical axis.
   };
 
   /** @brief Integration data for one physical cell face or a portion of it. */

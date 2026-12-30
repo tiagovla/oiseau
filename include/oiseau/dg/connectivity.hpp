@@ -42,16 +42,17 @@ class Connectivity {
      * A triangle has reference corners (-1,-1), (1,-1), (-1,1). A square spans [-1,1]^2.
      */
     struct Mortar {
-      std::size_t neighbor_cell = NO_NEIGHBOR;
-      std::size_t neighbor_face = NO_NEIGHBOR;
-      std::vector<std::array<double, 2>> interior;
+      std::size_t neighbor_cell = NO_NEIGHBOR;      ///< Adjacent cell index.
+      std::size_t neighbor_face = NO_NEIGHBOR;      ///< Local face index on the adjacent cell.
+      std::vector<std::array<double, 2>> interior;  ///< Patch vertices in local face coordinates.
+      /// Matching vertices in neighbor face coordinates.
       std::vector<std::array<double, 2>> exterior;
     };
 
     /** @brief A whole face shared by vertex identity. */
     struct ExactMatch {
-      std::size_t neighbor_cell = NO_NEIGHBOR;
-      std::size_t neighbor_face = NO_NEIGHBOR;
+      std::size_t neighbor_cell = NO_NEIGHBOR;  ///< Adjacent cell index.
+      std::size_t neighbor_face = NO_NEIGHBOR;  ///< Local face index on the adjacent cell.
       /** @brief Position of each local face vertex in the neighbor's face ordering. */
       std::vector<std::size_t> vertex_permutation;
     };

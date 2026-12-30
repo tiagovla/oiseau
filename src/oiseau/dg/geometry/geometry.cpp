@@ -430,7 +430,9 @@ void validate_mapping(const Geometry::CellGeometry& cell) {
 
 }  // namespace
 
+/// Build physical cell mappings from mesh geometry.
 struct Geometry::Builder {
+  /// Populate face geometry for a curved cell.
   static void set_curved_faces(CellGeometry& cell, const ReferenceCellGeometry& reference) {
     constexpr std::array kinds{mesh::CellKind::Point, mesh::CellKind::Interval,
                                mesh::CellKind::Triangle, mesh::CellKind::Quadrilateral};
@@ -453,6 +455,7 @@ struct Geometry::Builder {
     }
   }
 
+  /// Construct the mapping for one mesh cell.
   static CellGeometry make_cell_geometry(const mesh::Geometry& geometry,
                                          const std::vector<std::size_t>& mesh_vertices,
                                          const ReferenceCellGeometry& reference,
