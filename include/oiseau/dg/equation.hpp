@@ -27,27 +27,31 @@ namespace oiseau::dg {
 /// @brief First derivatives and undifferentiated field values in linear expressions.
 enum class Derivative { Time, X, Y, Z, Value };
 
+/// A field paired with a derivative operator.
 struct DifferentialTerm {
-  Field field;
-  Derivative derivative = Derivative::Time;
+  Field field;                               ///< Field to differentiate.
+  Derivative derivative = Derivative::Time;  ///< Differentiation variable.
 };
 
+/// One weighted term in a linear equation.
 struct LinearTerm {
-  Field field;
-  Derivative derivative = Derivative::Time;
-  double coefficient = 0.0;
-  std::optional<Parameter> parameter{};
-  std::optional<Coefficient> weight{};
+  Field field;                               ///< Field acted on by the term.
+  Derivative derivative = Derivative::Time;  ///< Derivative applied to the field.
+  double coefficient = 0.0;                  ///< Constant multiplier.
+  std::optional<Parameter> parameter{};      ///< Optional material factor.
+  std::optional<Coefficient> weight{};       ///< Optional coefficient function.
 };
 
 /// A linear combination of scalar fields and their first derivatives.
 class LinearExpression {
  public:
   LinearExpression() = default;
+  /// Start with a unit coefficient on the derivative.
   explicit LinearExpression(DifferentialTerm term)
       : m_terms{
             {.field = std::move(term.field), .derivative = term.derivative, .coefficient = 1.0}} {}
 
+  /// Return the terms in expression order.
   const std::vector<LinearTerm>& terms() const { return m_terms; }
 
  private:
@@ -182,10 +186,12 @@ inline LinearExpression operator-(DifferentialTerm term, const LinearExpression&
   return LinearExpression(std::move(term)) - expression;
 }
 
+/// A linear expression for each vector component.
 template <std::size_t D>
 struct VectorExpression {
-  std::array<LinearExpression, D> components;
+  std::array<LinearExpression, D> components;  ///< Scalar expressions in component order.
 
+  /// Access component `i`.
   const LinearExpression& operator[](std::size_t i) const { return components.at(i); }
 };
 
@@ -217,6 +223,7 @@ struct Equation {
   /// A single time derivative on the left identifies the subject even when the RHS reads rates.
   bool explicit_evolution{};
 
+  /// Return the derivative that identifies the evolving field.
   const LinearTerm& evolution_term() const& {
     return explicit_evolution && !terms.empty() ? terms.front() : time_term();
   }
@@ -282,9 +289,11 @@ std::array<Equation, D> operator==(const VectorExpression<D>& lhs, const VectorE
 /// ```
 class EquationSystem {
  public:
+  /// Pair scalar fields with their evolution equations.
   EquationSystem(std::initializer_list<Field> fields, std::initializer_list<Equation> equations)
       : EquationSystem(std::vector<Field>(fields), std::vector<Equation>(equations)) {}
 
+  /// Flatten vector fields and equations in component order.
   template <std::size_t D>
   EquationSystem(std::initializer_list<VectorField<D>> fields,
                  std::initializer_list<std::array<Equation, D>> equations) {
@@ -300,12 +309,15 @@ class EquationSystem {
     validate();
   }
 
+  /// Take ownership of the fields and validate the equations.
   EquationSystem(std::vector<Field> fields, std::vector<Equation> equations)
       : m_fields(std::move(fields)), m_equations(std::move(equations)) {
     validate();
   }
 
+  /// Return the fields in state order.
   std::span<const Field> fields() const { return m_fields; }
+  /// Return the equations in declaration order.
   std::span<const Equation> equations() const { return m_equations; }
 
   /// Position of a field in states whose last axis follows `fields()` order.

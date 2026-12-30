@@ -21,17 +21,20 @@ class LinearExpression;
 /// connected to the declared unknown even when handles are copied.
 class Field {
  public:
+  /// Create a distinct field with the given display name.
   explicit Field(std::string name) : m_identity(std::make_shared<const Identity>(std::move(name))) {
     if (m_identity->name.empty()) {
       throw std::invalid_argument("Field name cannot be empty");
     }
   }
 
+  /// Return the display name.
   const std::string& name() const { return m_identity->name; }
 
   /** @brief Use the field value as a local term in a linear equation. */
   operator LinearExpression() const;
 
+  /// Compare field identities independently of their names.
   bool same_as(const Field& other) const { return m_identity == other.m_identity; }
 
  private:

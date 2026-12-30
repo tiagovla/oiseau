@@ -22,6 +22,7 @@ class VectorField {
   static_assert(D == 2 || D == 3);
 
  public:
+  /// Group scalar fields in component order.
   explicit VectorField(std::array<Field, D> components) : m_components(std::move(components)) {
     for (auto it = m_components.begin(); it != m_components.end(); ++it) {
       if (std::any_of(m_components.begin(), it,
@@ -31,12 +32,15 @@ class VectorField {
     }
   }
 
+  /// Use one scalar field per component.
   template <class... Fields>
     requires(sizeof...(Fields) == D)
   explicit VectorField(Fields... fields)
       : VectorField(std::array<Field, D>{std::move(fields)...}) {}
 
+  /// Access a component with bounds checking.
   const Field& operator[](std::size_t i) const { return m_components.at(i); }
+  /// Return the ordered scalar fields.
   const std::array<Field, D>& components() const { return m_components; }
 
  private:
