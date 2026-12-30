@@ -93,8 +93,9 @@ Mesh::Mesh(std::initializer_list<CellInput> cells,
            const std::vector<std::array<double, 2>>& points) {
   std::vector<double> coordinates;
   coordinates.reserve(points.size() * 2);
-  for (const auto& point : points)
+  for (const auto& point : points) {
     coordinates.insert(coordinates.end(), point.begin(), point.end());
+  }
 
   std::vector<std::vector<std::size_t>> connectivity;
   std::vector<std::vector<std::size_t>> geometry_nodes;
