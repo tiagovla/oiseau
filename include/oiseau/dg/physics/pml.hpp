@@ -56,12 +56,14 @@ struct UPML {
 
 /// Layer equations and the coefficients needed to add each pole on its overlap.
 struct Layer : ADE {
+  /// Layer coefficients for one field component.
   struct Component {
-    Field target;
-    Coefficient damping;
+    Field target;         ///< Field damped by the layer.
+    Coefficient damping;  ///< Local damping rate.
+    /// Optional memory field and its coupling coefficient.
     std::optional<std::pair<Field, Coefficient>> memory{};
   };
-  std::vector<Component> components;
+  std::vector<Component> components;  ///< Per-field data for coupling dispersive poles.
 };
 
 /// Register once per independent pole on the intersection of pole and layer regions.

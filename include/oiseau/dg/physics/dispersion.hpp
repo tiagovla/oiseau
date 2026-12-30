@@ -33,9 +33,9 @@ namespace oiseau::dg::physics {
 
 /// An ordinary ADE with the response handle needed to build an explicit layer correction.
 struct Pole : ADE {
-  Field target;
-  Field response;
-  bool current{};
+  Field target;    ///< Primary field coupled to the pole.
+  Field response;  ///< Auxiliary field carrying the pole response.
+  bool current{};  ///< Whether the response represents a current.
 };
 
 /// @brief Vacuum permittivity in F/m (CODATA 2022).

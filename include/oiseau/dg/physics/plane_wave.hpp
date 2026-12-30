@@ -18,42 +18,47 @@ namespace oiseau::dg::physics {
 /// Scalar electric and magnetic field components for a plane wave.
 template <std::size_t D, class E, class H>
 struct PlaneWave {
-  E electric;
-  H magnetic;
-  std::array<double, D> direction{};  ///< Unit propagation direction.
-  std::array<double, D> origin{};     ///< Position where waveform time is zero.
-  double epsilon = 1.0;
-  double mu = 1.0;
+  E electric;                              ///< Electric field components.
+  H magnetic;                              ///< Magnetic field components.
+  std::array<double, D> direction{};       ///< Unit propagation direction.
+  std::array<double, D> origin{};          ///< Position where waveform time is zero.
+  double epsilon = 1.0;                    ///< Background permittivity.
+  double mu = 1.0;                         ///< Background permeability.
   std::function<double(double)> waveform;  ///< Pulse amplitude as a function of delayed time.
 };
 
+/// One-dimensional wave with scalar electric and magnetic fields.
 using PlaneWave1D = PlaneWave<1, Field, Field>;
+/// Transverse magnetic wave with an out-of-plane electric field.
 using PlaneWaveTM = PlaneWave<2, Field, std::array<Field, 2>>;
+/// Transverse electric wave with an out-of-plane magnetic field.
 using PlaneWaveTE = PlaneWave<2, std::array<Field, 2>, Field>;
 
 /// Full 3D Maxwell plane wave with a unit transverse electric polarization.
 struct PlaneWave3D {
-  std::array<Field, 3> electric;
-  std::array<Field, 3> magnetic;
-  std::array<double, 3> direction{};
-  std::array<double, 3> origin{};
+  std::array<Field, 3> electric;      ///< Cartesian electric fields.
+  std::array<Field, 3> magnetic;      ///< Cartesian magnetic fields.
+  std::array<double, 3> direction{};  ///< Unit propagation direction.
+  std::array<double, 3> origin{};     ///< Position of zero propagation delay.
+  /// Unit electric polarization perpendicular to propagation.
   std::array<double, 3> polarization{};
-  double epsilon = 1.0;
-  double mu = 1.0;
+  double epsilon = 1.0;  ///< Background permittivity.
+  double mu = 1.0;       ///< Background permeability.
+  /// Amplitude as a function of delayed time.
   std::function<double(double)> waveform;
 };
 
 /// Gaussian pulse with `width` as its standard deviation in time units.
 struct GaussianParameters {
-  double center{};
-  double width{};
+  double center{};  ///< Time of peak amplitude.
+  double width{};   ///< Standard deviation in time units.
 };
 
 /// Cosine-modulated Gaussian with zero carrier phase at `center`.
 struct ModulatedGaussianParameters {
   double frequency{};  ///< Carrier frequency in cycles per time unit.
-  double center{};
-  double width{};  ///< Envelope standard deviation in time units.
+  double center{};     ///< Time of peak envelope amplitude.
+  double width{};      ///< Envelope standard deviation in time units.
 };
 
 /// Return exp(-0.5 * ((t - center) / width)^2).
