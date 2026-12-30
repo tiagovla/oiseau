@@ -21,8 +21,9 @@
 
 namespace oiseau::dg::solver::detail {
 
+/// Reusable storage for one numerical flux evaluation.
 struct FaceScratch {
-  // Allocate per-field buffers once for reuse across all face samples.
+  /// Allocate per-field buffers once for reuse across all face samples.
   explicit FaceScratch(std::size_t fields)
       : interior_trace(fields),
         exterior_trace(fields),
@@ -30,23 +31,27 @@ struct FaceScratch {
         exterior_normal_flux(fields),
         correction(fields) {}
 
-  std::vector<double> interior_trace;
-  std::vector<double> exterior_trace;
-  std::vector<double> interior_normal_flux;
-  std::vector<double> exterior_normal_flux;
-  std::vector<double> correction;
+  std::vector<double> interior_trace;        ///< Local field samples.
+  std::vector<double> exterior_trace;        ///< Neighbor or boundary field samples.
+  std::vector<double> interior_normal_flux;  ///< Local flux along the outward normal.
+  std::vector<double> exterior_normal_flux;  ///< Exterior flux along the local normal.
+  std::vector<double> correction;            ///< Numerical flux minus local normal flux.
 };
 
+/// Evaluate linear fluxes in physical and reference coordinates.
 template <std::size_t Dimension, typename Policies>
 class LinearFlux {
  public:
+  /// Data for projecting both traces onto one face normal.
   struct FaceFluxOperators {
-    std::array<double, Dimension> normal{};
-    const Material* interior_material = nullptr;
-    const Material* exterior_material = nullptr;
+    std::array<double, Dimension> normal{};       ///< Outward normal of the local cell.
+    const Material* interior_material = nullptr;  ///< Material on the local side.
+    const Material* exterior_material = nullptr;  ///< Material across the face.
+    /// Normal flux coefficients in equation-major order.
     std::vector<double> normal_flux_matrix;  // [equation, field]
   };
 
+  /// Compile flux coefficients and bind the face policies.
   LinearFlux(const EquationSystem& equations, const Integration& integration,
              const Policies& policies, const MaterialMap& materials)
       : m_policies(policies) {
@@ -55,10 +60,12 @@ class LinearFlux {
     initialize_normal_flux_operators(integration, equations.fields().size(), materials);
   }
 
+  /// Return the face operators for a mesh cell.
   std::span<const FaceFluxOperators> face_operators(std::size_t cell) const {
     return m_faces[cell];
   }
 
+  /// Evaluate the physical flux vector at one node.
   std::array<double, Dimension> physical_flux_at_node(const double* node_values, std::size_t fields,
                                                       std::size_t equation) const {
     std::array<double, Dimension> physical_flux{};
@@ -71,7 +78,7 @@ class LinearFlux {
     return physical_flux;
   }
 
-  // Compute the physical flux for one equation and map it to reference coordinates.
+  /// Compute the physical flux for one equation and map it to reference coordinates.
   std::array<double, Dimension> reference_flux_at_node(
       const double* node_values, std::size_t fields, std::size_t equation,
       const std::array<double, 9>& inverse_jacobian) const {
@@ -86,8 +93,8 @@ class LinearFlux {
     return reference_flux;
   }
 
-  // Use the local outward normal for both traces, then subtract the interior normal flux from
-  // the numerical flux.
+  /// Use the local outward normal for both traces, then subtract the interior normal flux from
+  /// the numerical flux.
   void set_face_flux_correction(const FaceFluxOperators& operators,
                                 std::span<const double> interior_trace,
                                 std::span<const double> exterior_trace,

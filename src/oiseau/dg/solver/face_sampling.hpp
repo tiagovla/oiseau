@@ -12,20 +12,22 @@
 
 namespace oiseau::dg::solver::detail {
 
-// Flux traces and TF/SF source points must fall back to quadrature on the same faces.
+/// Flux traces and TF/SF source points must fall back to quadrature on the same faces.
 struct FaceSampling {
+  /// Use nodal samples when requested and available.
   FaceSampling(const Integration::FaceRule& face, bool nodal)
       : face(face),
         interior_nodal(nodal ? face.interior_nodal.get() : nullptr),
         exterior_nodal(interior_nodal ? face.exterior_nodal.get() : nullptr) {}
 
+  /// Number of samples on this face.
   std::size_t count() const {
     return interior_nodal ? interior_nodal->nodes.size() : face.point_count();
   }
 
-  const Integration::FaceRule& face;
-  const Integration::NodalFaceRule* interior_nodal;
-  const Integration::NodalFaceRule* exterior_nodal;
+  const Integration::FaceRule& face;                 ///< Integration rule for this patch.
+  const Integration::NodalFaceRule* interior_nodal;  ///< Local nodal rule, or null for quadrature.
+  const Integration::NodalFaceRule* exterior_nodal;  ///< Matching neighbor rule when available.
 };
 
 }  // namespace oiseau::dg::solver::detail

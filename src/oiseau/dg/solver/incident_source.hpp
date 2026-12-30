@@ -22,19 +22,24 @@ namespace oiseau::dg::solver::detail {
 /// Compiled in the solver, whose integration rules have stable addresses.
 class IncidentSource {
  public:
+  /// Incident correction on one interface patch.
   struct Patch {
-    double sign{};
+    double sign{};  ///< Sign of the incident contribution to the exterior trace.
+    /// Physical positions in face sample order.
     std::vector<double> points;  // [sample, physical coordinate]
   };
 
+  /// Locate the interface and prepare incident sample points.
   IncidentSource(const Problem& problem, const Space& space, const Integration& integration,
                  const MaterialMap& materials, bool nodal);
 
+  /// Return null for faces outside the interface.
   const Patch* find_patch(const Integration::FaceRule& face) const {
     const auto found = m_patches.find(&face);
     return found == m_patches.end() ? nullptr : &found->second;
   }
 
+  /// Adjust the exterior trace at one stage time and sample.
   void correct(const Patch& patch, std::size_t sample, double time, std::span<double> exterior,
                std::span<double> buffer) const;
 
