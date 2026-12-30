@@ -19,12 +19,14 @@
 
 namespace oiseau::utils {
 
+/// Variable-length rows with contiguous element storage.
 template <typename T>
 class JaggedArray;
 
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const JaggedArray<T>& arr);
 
+/// Store variable-length rows in one buffer indexed by row offsets.
 template <typename T>
 class JaggedArray {
  private:
@@ -55,8 +57,10 @@ class JaggedArray {
  public:
   JaggedArray() { m_row_offsets.push_back(0); }
 
+  /// Create the requested number of empty rows.
   explicit JaggedArray(std::size_t num_r) : m_row_offsets(num_r + 1, 0) {}
 
+  /// Copy rows from nested lists.
   JaggedArray(std::initializer_list<std::initializer_list<T>> il) {
     m_row_offsets.push_back(0);
     std::size_t current_offset = 0;
@@ -68,6 +72,7 @@ class JaggedArray {
     }
   }
 
+  /// Copy rows from a list of vectors.
   JaggedArray(std::initializer_list<std::vector<T>> il) {
     m_row_offsets.push_back(0);
     std::size_t current_offset = 0;
@@ -79,23 +84,31 @@ class JaggedArray {
     }
   }
 
+  /// Copy elements and row offsets.
   JaggedArray(const JaggedArray& other) = default;
+  /// Take ownership of elements and row offsets.
   JaggedArray(JaggedArray&& other) noexcept = default;
+  /// Replace all rows with a copy.
   JaggedArray& operator=(const JaggedArray& other) = default;
+  /// Transfer row storage from another array.
   JaggedArray& operator=(JaggedArray&& other) noexcept = default;
 
+  /// Count rows, including empty ones.
   std::size_t num_rows() const noexcept {
     if (m_row_offsets.empty()) return 0;
     return m_row_offsets.size() - 1;
   }
 
+  /// Count elements in the specified row.
   std::size_t num_cols(std::size_t r_idx) const {
     check_row_bounds(r_idx, "num_cols");
     return m_row_offsets[r_idx + 1] - m_row_offsets[r_idx];
   }
 
+  /// Count elements across all rows.
   std::size_t total_elements() const noexcept { return m_data.size(); }
 
+  /// Access a row with bounds checking.
   std::span<T> operator[](std::size_t r_idx) {
     if (r_idx >= num_rows()) {
       throw std::out_of_range("JaggedArray::operator[] - Row index (" + std::to_string(r_idx) +
@@ -106,6 +119,7 @@ class JaggedArray {
     return std::span<T>(m_data.data() + start_offset, length);
   }
 
+  /// View a row with bounds checking.
   std::span<const T> operator[](std::size_t r_idx) const {
     if (r_idx >= num_rows()) {
       throw std::out_of_range("JaggedArray::operator[] const - Row index (" +
@@ -116,6 +130,7 @@ class JaggedArray {
     return std::span<const T>(m_data.data() + start_offset, length);
   }
 
+  /// Access an element after checking both indices.
   T& at(std::size_t r_idx, std::size_t c_idx) {
     check_row_bounds(r_idx, "at (row)");
     std::size_t start_offset = m_row_offsets[r_idx];
@@ -128,6 +143,7 @@ class JaggedArray {
     return m_data[start_offset + c_idx];
   }
 
+  /// Read an element after checking both indices.
   const T& at(std::size_t r_idx, std::size_t c_idx) const {
     check_row_bounds(r_idx, "at (row)");
     std::size_t start_offset = m_row_offsets[r_idx];
@@ -140,16 +156,19 @@ class JaggedArray {
     return m_data[start_offset + c_idx];
   }
 
+  /// Append a row of values.
   void add_row(std::initializer_list<T> il) {
     m_data.insert(m_data.end(), il.begin(), il.end());
     m_row_offsets.push_back(m_data.size());
   }
 
+  /// Append a copy of the supplied row.
   void add_row(const std::vector<T>& new_row_data) {
     m_data.insert(m_data.end(), new_row_data.begin(), new_row_data.end());
     m_row_offsets.push_back(m_data.size());
   }
 
+  /// Append a row by moving its elements.
   void add_row(std::vector<T>&& new_row_data) {
     m_data.insert(m_data.end(), std::make_move_iterator(new_row_data.begin()),
                   std::make_move_iterator(new_row_data.end()));
@@ -157,6 +176,7 @@ class JaggedArray {
     new_row_data.clear();
   }
 
+  /// Insert values as a new row at the given index.
   void insert_row(std::size_t r_idx, std::initializer_list<T> il) {
     check_row_insert_bounds(r_idx, "insert_row");
 
@@ -171,6 +191,7 @@ class JaggedArray {
     }
   }
 
+  /// Insert a copy of a row at the given index.
   void insert_row(std::size_t r_idx, const std::vector<T>& new_row_data) {
     check_row_insert_bounds(r_idx, "insert_row");
 
@@ -184,6 +205,7 @@ class JaggedArray {
     }
   }
 
+  /// Erase a row and shift subsequent rows down one index.
   void remove_row(std::size_t r_idx) {
     check_row_bounds(r_idx, "remove_row");
 
@@ -199,6 +221,7 @@ class JaggedArray {
     }
   }
 
+  /// Append a copy of a value to a row.
   void add_element(std::size_t r_idx, const T& value) {
     check_row_bounds(r_idx, "add_element");
 
@@ -210,6 +233,7 @@ class JaggedArray {
     }
   }
 
+  /// Move a value to the end of a row.
   void add_element(std::size_t r_idx, T&& value) {
     check_row_bounds(r_idx, "add_element");
 
@@ -220,22 +244,31 @@ class JaggedArray {
     }
   }
 
+  /// Remove all rows and elements.
   void clear() noexcept {
     m_data.clear();
     m_row_offsets.assign(1, 0);
   }
 
+  /// Whether the array has no rows.
   bool is_empty() const noexcept { return num_rows() == 0; }
 
+  /// Random-access iterator yielding a span for each row.
   template <bool IsConstIter>
   class RowIterator {
    public:
+    /// Supports random access by row index.
     using iterator_category = std::random_access_iterator_tag;
+    /// Signed distance in rows.
     using difference_type = std::ptrdiff_t;
+    /// Span of mutable or const elements.
     using value_type = std::conditional_t<IsConstIter, std::span<const T>, std::span<T>>;
+    /// Pointer to a row span.
     using pointer = value_type*;
+    /// Row span returned by value.
     using reference = value_type;
 
+    /// Parent array pointer with matching constness.
     using ParentArrayPtr = std::conditional_t<IsConstIter, const JaggedArray<T>*, JaggedArray<T>*>;
 
    private:
@@ -243,9 +276,11 @@ class JaggedArray {
     std::size_t m_current_row_idx;
 
    public:
+    /// Start at the specified row of the parent array.
     RowIterator(ParentArrayPtr parent, std::size_t r_idx)
         : m_parent_array(parent), m_current_row_idx(r_idx) {}
 
+    /// Return a span over the current row.
     reference operator*() const {
       if (m_current_row_idx == m_parent_array->num_rows()) {
         if constexpr (IsConstIter) {
@@ -265,75 +300,101 @@ class JaggedArray {
       }
     }
 
+    /// Advance one row.
     RowIterator& operator++() {
       ++m_current_row_idx;
       return *this;
     }
+    /// Advance and return the previous position.
     RowIterator operator++(int) {
       RowIterator tmp = *this;
       ++(*this);
       return tmp;
     }
+    /// Move back one row.
     RowIterator& operator--() {
       --m_current_row_idx;
       return *this;
     }
+    /// Move back and return the previous position.
     RowIterator operator--(int) {
       RowIterator tmp = *this;
       --(*this);
       return tmp;
     }
 
+    /// Advance by a signed row count.
     RowIterator& operator+=(difference_type n) {
       m_current_row_idx += n;
       return *this;
     }
+    /// Return a position offset by `n` rows.
     RowIterator operator+(difference_type n) const {
       RowIterator temp = *this;
       temp += n;
       return temp;
     }
+    /// Offset an iterator by `n` rows.
     friend RowIterator operator+(difference_type n, const RowIterator& iter) { return iter + n; }
 
+    /// Move back by a signed row count.
     RowIterator& operator-=(difference_type n) {
       m_current_row_idx -= n;
       return *this;
     }
+    /// Return the position `n` rows earlier.
     RowIterator operator-(difference_type n) const {
       RowIterator temp = *this;
       temp -= n;
       return temp;
     }
+    /// Signed distance between row positions.
     difference_type operator-(const RowIterator& other) const {
       return static_cast<difference_type>(m_current_row_idx) -
              static_cast<difference_type>(other.m_current_row_idx);
     }
 
+    /// Access a row relative to the current position.
     reference operator[](difference_type n) const { return *(*this + n); }
 
+    /// Compare both parent array and row index.
     bool operator==(const RowIterator& other) const {
       return m_parent_array == other.m_parent_array && m_current_row_idx == other.m_current_row_idx;
     }
+    /// Test for distinct positions or parents.
     bool operator!=(const RowIterator& other) const { return !(*this == other); }
+    /// Whether this row precedes the other.
     bool operator<(const RowIterator& other) const {
       return m_current_row_idx < other.m_current_row_idx;
     }
+    /// Whether this row follows the other.
     bool operator>(const RowIterator& other) const { return other < *this; }
+    /// Whether this row is at or before the other.
     bool operator<=(const RowIterator& other) const { return !(other < *this); }
+    /// Whether this row is at or after the other.
     bool operator>=(const RowIterator& other) const { return !(*this < other); }
   };
 
+  /// Iterator over writable rows.
   using iterator = RowIterator<false>;
+  /// Iterator over read-only rows.
   using const_iterator = RowIterator<true>;
 
+  /// First writable row.
   iterator begin() { return iterator(this, 0); }
+  /// Past the last writable row.
   iterator end() { return iterator(this, num_rows()); }
 
+  /// First read-only row.
   const_iterator begin() const { return const_iterator(this, 0); }
+  /// Past the last read-only row.
   const_iterator end() const { return const_iterator(this, num_rows()); }
+  /// Read-only iterator to the first row.
   const_iterator cbegin() const { return const_iterator(this, 0); }
+  /// Read-only end iterator.
   const_iterator cend() const { return const_iterator(this, num_rows()); }
 
+  /// Print row sizes and elements in row order.
   friend std::ostream& operator<< <>(std::ostream& os, const JaggedArray<T>& arr);
 };
 
