@@ -12,8 +12,8 @@ namespace oiseau::dg {
 
 /** @brief Coordinates and weights in reference quadrature point order. */
 struct QuadratureRule {
-  xt::xarray<double> nodes;
-  xt::xarray<double> weights;
+  xt::xarray<double> nodes;    ///< Quadrature points in reference coordinates.
+  xt::xarray<double> weights;  ///< Integration weights in point order.
 };
 
 }  // namespace oiseau::dg

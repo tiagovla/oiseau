@@ -1385,9 +1385,10 @@ inline constexpr auto CUB2D_28_WEIGHTS_DATA = std::to_array<double>(
      0.004016439454972, 0.003700816722647, 0.003045376334904, 0.002096114396383,
      0.000940083783827});
 
+/// Quadrature data for a reference triangle.
 struct CubatureRule {
-  std::span<const double> nodes;
-  std::span<const double> weights;
+  std::span<const double> nodes;    ///< Packed reference coordinates.
+  std::span<const double> weights;  ///< Integration weights in node order.
 };
 
 template <std::size_t NodeCount, std::size_t WeightCount>
